@@ -57,10 +57,18 @@ def test_long_rejects_chase():
     h1,h4,m15=_base()
     assert evaluate_long_setup(h1,h4,m15,104.0,rrce_stage1=_rrce_stage1_pass())["valid"] is False
 
-def test_long_requires_rrce_stage1_alignment():
+def test_long_can_run_research_without_hard_rrce_stage1_gate():
     h1,h4,m15=_base()
     failed={"passed":False,"position_pct":78.0}
-    r=evaluate_long_setup(h1,h4,m15,101.0,rrce_stage1=failed)
+    r=evaluate_long_setup(h1,h4,m15,101.0,rrce_stage1=failed,require_rrce_stage1=False)
+    assert r["valid"] is True
+    assert r["checks"]["rrce_stage1_alignment"] is True
+
+
+def test_long_can_still_enforce_rrce_stage1_when_explicitly_required():
+    h1,h4,m15=_base()
+    failed={"passed":False,"position_pct":78.0}
+    r=evaluate_long_setup(h1,h4,m15,101.0,rrce_stage1=failed,require_rrce_stage1=True)
     assert r["valid"] is False
     assert r["checks"]["rrce_stage1_alignment"] is False
 
