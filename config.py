@@ -22,13 +22,13 @@ CONFIG = {
 
     # Research LONG setup: asymmetric pullback/reclaim; never mirror SHORT.
     "long_setup_enabled": True,
-    "long_rsi_floor": 50.0,
-    "long_rsi_ceiling": 60.0,
-    "long_rsi_4h_ceiling": 68.0,
-    "long_min_adx_1h": 30.0,
-    "long_min_adx_15m": 25.0,
-    "long_max_atr_distance": 1.25,
-    "long_require_rrce_stage1": False,
+    "long_rsi_floor": 45.0,
+    "long_rsi_ceiling": 65.0,
+    "long_rsi_4h_ceiling": 70.0,
+    "long_min_adx_1h": 25.0,
+    "long_min_adx_15m": 20.0,
+    "long_max_atr_distance": 1.50,
+    "long_require_rrce_stage1": True,
 
     # Research SHORT setup.
     # Keep only the evidence-backed 1H RSI band plus the independently
