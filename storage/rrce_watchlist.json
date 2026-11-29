@@ -1,38 +1,50 @@
 {
-  "BCH/USDT:USDT|SHORT": {
-    "direction": "SHORT",
-    "first_seen": "2026-11-29T00:00:03.139626+00:00",
-    "last_seen": "2026-11-29T00:00:03.139626+00:00",
-    "observations": 1,
-    "pool_level": 210.01,
-    "range_high": 219.84,
-    "range_low": 190.44,
-    "regime": "BEAR_UNCONFIRMED",
-    "sweep_extreme": 210.3,
-    "symbol": "BCH/USDT:USDT"
-  },
   "CELO/USDT:USDT|SHORT": {
     "direction": "SHORT",
-    "first_seen": "2026-11-29T00:01:27.005761+00:00",
-    "last_seen": "2026-11-29T00:01:27.005761+00:00",
+    "first_seen": "2026-11-29T06:27:00.086069+00:00",
+    "last_seen": "2026-11-29T06:27:00.086069+00:00",
     "observations": 1,
     "pool_level": 0.05736,
     "range_high": 0.0584,
     "range_low": 0.0519,
-    "regime": "BEAR_UNCONFIRMED",
-    "sweep_extreme": 0.05755,
+    "regime": "RANGE",
+    "sweep_extreme": 0.05742,
     "symbol": "CELO/USDT:USDT"
   },
   "IOTA/USDT:USDT|SHORT": {
     "direction": "SHORT",
-    "first_seen": "2026-11-29T00:00:42.079672+00:00",
-    "last_seen": "2026-11-29T00:00:42.079672+00:00",
+    "first_seen": "2026-11-29T06:26:13.759951+00:00",
+    "last_seen": "2026-11-29T06:26:13.759951+00:00",
     "observations": 1,
     "pool_level": 0.03231,
     "range_high": 0.03314,
     "range_low": 0.02936,
-    "regime": "BEAR_UNCONFIRMED",
-    "sweep_extreme": 0.03237,
+    "regime": "RANGE",
+    "sweep_extreme": 0.03242,
     "symbol": "IOTA/USDT:USDT"
+  },
+  "LDO/USDT:USDT|SHORT": {
+    "direction": "SHORT",
+    "first_seen": "2026-11-29T06:26:58.883795+00:00",
+    "last_seen": "2026-11-29T06:26:58.883795+00:00",
+    "observations": 1,
+    "pool_level": 0.2386,
+    "range_high": 0.2594,
+    "range_low": 0.217,
+    "regime": "RANGE",
+    "sweep_extreme": 0.2392,
+    "symbol": "LDO/USDT:USDT"
+  },
+  "STX/USDT:USDT|SHORT": {
+    "direction": "SHORT",
+    "first_seen": "2026-11-29T06:27:16.781485+00:00",
+    "last_seen": "2026-11-29T06:27:16.781485+00:00",
+    "observations": 1,
+    "pool_level": 0.2671,
+    "range_high": 0.2782,
+    "range_low": 0.2431,
+    "regime": "RANGE",
+    "sweep_extreme": 0.2672,
+    "symbol": "STX/USDT:USDT"
   }
 }
