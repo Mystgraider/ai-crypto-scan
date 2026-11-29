@@ -23,7 +23,9 @@ def evaluate_long_setup(
     min_adx_15m: float = 25.0,
     max_atr_distance: float = 1.25,
     rrce_stage1: dict[str, Any] | None = None,
+    rrce_stage2: dict[str, Any] | None = None,
     require_rrce_stage1: bool = True,
+    require_rrce_stage2: bool = True,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {"valid": False, "setup": "LONG_PULLBACK_RECLAIM", "reason": None}
     if df_1h is None or len(df_1h) < 4:
@@ -60,6 +62,25 @@ def evaluate_long_setup(
     rrce_stage1_passed = bool(
         isinstance(rrce_stage1, dict) and rrce_stage1.get("passed") is True
     )
+    rrce_stage2_passed = bool(
+        isinstance(rrce_stage2, dict) and rrce_stage2.get("passed") is True
+    )
+    rrce_stage2_reason = (
+        str(rrce_stage2.get("reason"))
+        if isinstance(rrce_stage2, dict) and rrce_stage2.get("reason") is not None
+        else None
+    )
+    rrce_stage2_pool_level = _f(
+        pd.Series({"value": rrce_stage2.get("pool_level")})
+        if isinstance(rrce_stage2, dict) else pd.Series(dtype=float),
+        "value",
+    )
+    rrce_stage2_sweep_extreme = _f(
+        pd.Series({"value": rrce_stage2.get("sweep_extreme")})
+        if isinstance(rrce_stage2, dict) else pd.Series(dtype=float),
+        "value",
+    )
+
     rrce_stage1_position = _f(
         pd.Series({"value": rrce_stage1.get("position_pct")})
         if isinstance(rrce_stage1, dict) else pd.Series(dtype=float),
@@ -68,6 +89,7 @@ def evaluate_long_setup(
 
     checks = {
         "rrce_stage1_alignment": (rrce_stage1_passed if require_rrce_stage1 else True),
+        "rrce_stage2_liquidity_alignment": (rrce_stage2_passed if require_rrce_stage2 else True),
         "4h_bullish_structure": h4ema20 >= h4ema50 and h4close >= h4ema50,
         "4h_not_overbought": h4rsi <= rsi_4h_ceiling,
         "1h_bullish_structure": he20 > he50 and hc >= he50,
@@ -94,6 +116,10 @@ def evaluate_long_setup(
             "live_price": float(live_price),
             "rrce_stage1_passed": rrce_stage1_passed,
             "rrce_stage1_position_pct": rrce_stage1_position,
+            "rrce_stage2_passed": rrce_stage2_passed,
+            "rrce_stage2_reason": rrce_stage2_reason,
+            "rrce_stage2_pool_level": rrce_stage2_pool_level,
+            "rrce_stage2_sweep_extreme": rrce_stage2_sweep_extreme,
         },
     })
     return result
