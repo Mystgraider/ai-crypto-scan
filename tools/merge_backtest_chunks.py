@@ -30,7 +30,10 @@ def load_chunk(root: Path, offset: int) -> dict:
     if path is None:
         # Artifact download directories are workflow-specific. Accept any
         # unambiguous '*-chunk-{offset}' directory as a compatibility fallback.
-        discovered = sorted(root.glob(f"*-chunk-{offset}/backtest_results.json"))
+        discovered = sorted(
+            candidate for candidate in root.rglob("backtest_results.json")
+            if f"chunk-{offset}" in str(candidate.parent)
+        )
         if len(discovered) == 1:
             path = discovered[0]
     if path is None:
