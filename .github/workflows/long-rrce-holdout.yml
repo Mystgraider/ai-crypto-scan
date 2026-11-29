@@ -1,5 +1,7 @@
 name: LONG RRCE Chronological Holdout
 
+# LONG setup must remain structurally aligned through RRCE Stage 2 liquidity.
+
 on:
   pull_request:
     types: [opened, synchronize, reopened]
