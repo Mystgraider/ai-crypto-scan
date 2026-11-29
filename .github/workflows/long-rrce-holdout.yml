@@ -166,18 +166,35 @@ jobs:
           name: long-holdout-window-60-chunk-40
           path: replay-chunks/long-holdout-window-60-chunk-40
 
-      - name: Verify expected chunks and merge
+      - name: Verify downloaded chunks and merge
         run: |
           set -euo pipefail
-          for offset in 40 50 60; do
-            test -f "replay-chunks/long-holdout-window-60-chunk-$offset/backtest_results.json"
-          done
+          echo "Downloaded LONG artifacts:"
+          find replay-chunks -type f -name 'backtest_results.json' -print | sort
+
+          python - <<'PY'
+          from pathlib import Path
+          root = Path("replay-chunks")
+          found = sorted(root.rglob("backtest_results.json"))
+          print(f"discovered_backtest_results={len(found)}")
+          for path in found:
+              print(path)
+          if len(found) < 3:
+              raise SystemExit("expected at least three LONG chunk result files")
+          for offset in (40, 50, 60):
+              matches = sorted(
+                  p for p in found
+                  if f"chunk-{offset}" in str(p.parent)
+              )
+              if len(matches) != 1:
+                  raise SystemExit(
+                      f"expected exactly one downloaded artifact for offset {offset}, found {len(matches)}: {matches}"
+                  )
+          PY
+
           mkdir -p merged
-          python tools/merge_backtest_chunks.py \
-            replay-chunks \
-            --expected-offset-days 60 \
-            --expected-days 30 \
-            --output merged/long_window_60.json
+          python tools/merge_backtest_chunks.py             replay-chunks             --expected-offset-days 60             --expected-days 30             --output merged/long_window_60.json
+
       - name: Audit LONG outcomes, chronology, symbols, grades, and RRCE
         run: |
           python - <<'PY'
