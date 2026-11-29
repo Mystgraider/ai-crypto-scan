@@ -148,11 +148,23 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - uses: actions/download-artifact@v4
+      - name: Download LONG 60d-offset chunk
+        uses: actions/download-artifact@v4
         with:
-          pattern: long-holdout-window-60-chunk-*
-          path: replay-chunks
-          merge-multiple: false
+          name: long-holdout-window-60-chunk-60
+          path: replay-chunks/long-holdout-window-60-chunk-60
+
+      - name: Download LONG 50d-offset chunk
+        uses: actions/download-artifact@v4
+        with:
+          name: long-holdout-window-60-chunk-50
+          path: replay-chunks/long-holdout-window-60-chunk-50
+
+      - name: Download LONG 40d-offset chunk
+        uses: actions/download-artifact@v4
+        with:
+          name: long-holdout-window-60-chunk-40
+          path: replay-chunks/long-holdout-window-60-chunk-40
 
       - name: Verify expected chunks and merge
         run: |
@@ -161,8 +173,11 @@ jobs:
             test -f "replay-chunks/long-holdout-window-60-chunk-$offset/backtest_results.json"
           done
           mkdir -p merged
-          python tools/merge_backtest_chunks.py             replay-chunks             --expected-offset-days 60             --expected-days 30             --output merged/long_window_60.json
-
+          python tools/merge_backtest_chunks.py \
+            replay-chunks \
+            --expected-offset-days 60 \
+            --expected-days 30 \
+            --output merged/long_window_60.json
       - name: Audit LONG outcomes, chronology, symbols, grades, and RRCE
         run: |
           python - <<'PY'
