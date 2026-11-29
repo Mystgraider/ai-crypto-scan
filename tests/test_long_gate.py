@@ -27,9 +27,12 @@ def _base():
 def _rrce_stage1_pass():
     return {"passed": True, "position_pct": 45.0}
 
+def _rrce_stage2_pass():
+    return {"passed": True, "pool_level": 98.0, "sweep_extreme": 97.5, "reason": None}
+
 def test_long_pullback_reclaim_passes():
     h1,h4,m15=_base()
-    r=evaluate_long_setup(h1,h4,m15,101.0,rrce_stage1=_rrce_stage1_pass())
+    r=evaluate_long_setup(h1,h4,m15,101.0,rrce_stage1=_rrce_stage1_pass(), rrce_stage2=_rrce_stage2_pass())
     assert r["valid"] is True
     assert r["setup"]=="LONG_PULLBACK_RECLAIM"
 
@@ -57,10 +60,25 @@ def test_long_rejects_chase():
     h1,h4,m15=_base()
     assert evaluate_long_setup(h1,h4,m15,104.0,rrce_stage1=_rrce_stage1_pass())["valid"] is False
 
+def test_long_requires_rrce_stage2_liquidity_by_default():
+    h1,h4,m15=_base()
+    failed={"passed":False,"reason":"pool_found_not_swept"}
+    r=evaluate_long_setup(h1,h4,m15,101.0,rrce_stage1=_rrce_stage1_pass(),rrce_stage2=failed)
+    assert r["valid"] is False
+    assert r["checks"]["rrce_stage2_liquidity_alignment"] is False
+    assert r["metrics"]["rrce_stage2_reason"] == "pool_found_not_swept"
+
+def test_long_can_run_research_without_hard_rrce_stage2_gate():
+    h1,h4,m15=_base()
+    failed={"passed":False,"reason":"pool_found_not_swept"}
+    r=evaluate_long_setup(h1,h4,m15,101.0,rrce_stage1=_rrce_stage1_pass(),rrce_stage2=failed,require_rrce_stage2=False)
+    assert r["valid"] is True
+    assert r["checks"]["rrce_stage2_liquidity_alignment"] is True
+
 def test_long_can_run_research_without_hard_rrce_stage1_gate():
     h1,h4,m15=_base()
     failed={"passed":False,"position_pct":78.0}
-    r=evaluate_long_setup(h1,h4,m15,101.0,rrce_stage1=failed,require_rrce_stage1=False)
+    r=evaluate_long_setup(h1,h4,m15,101.0,rrce_stage1=failed,rrce_stage2=_rrce_stage2_pass(),require_rrce_stage1=False)
     assert r["valid"] is True
     assert r["checks"]["rrce_stage1_alignment"] is True
 
@@ -68,7 +86,7 @@ def test_long_can_run_research_without_hard_rrce_stage1_gate():
 def test_long_can_still_enforce_rrce_stage1_when_explicitly_required():
     h1,h4,m15=_base()
     failed={"passed":False,"position_pct":78.0}
-    r=evaluate_long_setup(h1,h4,m15,101.0,rrce_stage1=failed,require_rrce_stage1=True)
+    r=evaluate_long_setup(h1,h4,m15,101.0,rrce_stage1=failed,rrce_stage2=_rrce_stage2_pass(),require_rrce_stage1=True)
     assert r["valid"] is False
     assert r["checks"]["rrce_stage1_alignment"] is False
 
