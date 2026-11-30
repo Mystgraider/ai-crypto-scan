@@ -29,7 +29,7 @@ CONFIG = {
     "long_min_adx_15m": 20.0,
     "long_max_atr_distance": 1.50,
     "long_require_rrce_stage1": True,
-    "long_require_rrce_stage2": True,
+    "long_require_rrce_stage2": False,  # Stage 2 remains measured as RRCE confluence; do not zero the LONG sample until holdout proves it predictive.
 
     # Research SHORT setup.
     # Keep only the evidence-backed 1H RSI band plus the independently
