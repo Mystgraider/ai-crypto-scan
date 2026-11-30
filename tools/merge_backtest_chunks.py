@@ -170,9 +170,6 @@ def main() -> None:
             "suppressed_duplicate_signals": 0,
         }
 
-    if not rows:
-        raise RuntimeError("merged_replay_has_zero_independent_signals")
-
     metadata = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "start": ranges[0]["start"],
