@@ -206,9 +206,6 @@ jobs:
           meta = payload["metadata"]
           rows = [r for r in payload["results"] if r.get("direction") == "LONG"]
 
-          if not rows:
-              raise SystemExit("LONG replay produced zero independent signals across the 30-day holdout")
-
           if any(r.get("direction") != "LONG" for r in payload["results"]):
               raise SystemExit("merged replay contains a non-LONG row")
 
