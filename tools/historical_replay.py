@@ -819,9 +819,40 @@ def run():
         "circuit_check": scanner.circuit_check,
         "SignalTracker": scanner.SignalTracker,
         "AnalyticsEngine": scanner.AnalyticsEngine,
+        "evaluate_long_setup": scanner.evaluate_long_setup,
     }
 
     captured = []
+    long_gate_funnel = {
+        "scope": "LONG setup-gate evaluations after upstream scanner filters",
+        "evaluations": 0,
+        "checks": {},
+        "rejection_reasons": {},
+        "observations": [],
+    }
+
+    def capture_long_gate(*args, **kwargs):
+        result = original["evaluate_long_setup"](*args, **kwargs)
+        long_gate_funnel["evaluations"] += 1
+        checks = result.get("checks", {}) if isinstance(result, dict) else {}
+        for name, passed in checks.items():
+            bucket = long_gate_funnel["checks"].setdefault(
+                name, {"passed": 0, "failed": 0}
+            )
+            bucket["passed" if bool(passed) else "failed"] += 1
+        reason = result.get("reason") if isinstance(result, dict) else "invalid_result"
+        if reason:
+            long_gate_funnel["rejection_reasons"][str(reason)] = (
+                long_gate_funnel["rejection_reasons"].get(str(reason), 0) + 1
+            )
+        long_gate_funnel["observations"].append({
+            "replay_time": replay_time.isoformat() if "replay_time" in locals() else None,
+            "valid": bool(result.get("valid")) if isinstance(result, dict) else False,
+            "reason": reason,
+            "checks": checks,
+            "metrics": result.get("metrics", {}) if isinstance(result, dict) else {},
+        })
+        return result
 
     class ReplayAnalytics:
         def compute(self):
@@ -839,6 +870,7 @@ def run():
             return None
 
     try:
+        scanner.evaluate_long_setup = capture_long_gate
         scanner.is_on_cooldown = lambda symbol: False
         scanner.set_cooldown = lambda symbol: None
         scanner.send_telegram_alert = lambda message: None
@@ -1035,6 +1067,8 @@ def run():
             "opportunity_policy": opportunity_stats,
             "raw_captured_signals": raw_captured_count,
             "independent_signals": len(captured),
+            "long_gate_funnel_scope": long_gate_funnel["scope"],
+            "long_gate_evaluations": long_gate_funnel["evaluations"],
         },
         "summary": {
             **summarize(results),
@@ -1045,6 +1079,28 @@ def run():
         "results": results,
     }
     RESULTS.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+    funnel_payload = {
+        "metadata": {
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "days": DAYS,
+            "offset_days": OFFSET_DAYS,
+            "direction": REPLAY_DIRECTION,
+            "scope": long_gate_funnel["scope"],
+            "note": "This measures only candidates that reach evaluate_long_setup; it does not count symbols rejected by upstream scanner filters.",
+        },
+        "summary": {
+            "evaluations": long_gate_funnel["evaluations"],
+            "checks": long_gate_funnel["checks"],
+            "rejection_reasons": long_gate_funnel["rejection_reasons"],
+        },
+        "observations": long_gate_funnel["observations"],
+    }
+    if REPLAY_DIRECTION == "LONG":
+        (ROOT / "long_gate_funnel.json").write_text(
+            json.dumps(funnel_payload, indent=2, default=str), encoding="utf-8"
+        )
     print(json.dumps(payload["summary"], indent=2))
     print(f"RESULT_FILE={RESULTS}")
 
