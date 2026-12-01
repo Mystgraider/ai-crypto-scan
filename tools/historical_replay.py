@@ -1092,6 +1092,26 @@ def run():
             }
         )
 
+    shadow_outcomes = {}
+    for row in results:
+        for variant in row.get("long_shadow_variants", []):
+            bucket = shadow_outcomes.setdefault(
+                variant,
+                {"signals": 0, "tp": 0, "sl": 0, "expired": 0, "incomplete": 0},
+            )
+            bucket["signals"] += 1
+            if row["outcome"] in {"TP1_HIT", "TP2_HIT", "TP3_HIT"}:
+                bucket["tp"] += 1
+            elif row["outcome"] == "SL_HIT":
+                bucket["sl"] += 1
+            elif row["outcome"] == "EXPIRED":
+                bucket["expired"] += 1
+            elif row["outcome"] == "INCOMPLETE_DATA":
+                bucket["incomplete"] += 1
+    for bucket in shadow_outcomes.values():
+        resolved = bucket["tp"] + bucket["sl"]
+        bucket["tp_vs_sl_pct"] = round(100 * bucket["tp"] / resolved, 2) if resolved else None
+
     payload = {
         "metadata": {
             "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -1123,10 +1143,12 @@ def run():
             "long_gate_funnel_scope": long_gate_funnel["scope"],
             "long_gate_evaluations": long_gate_funnel["evaluations"],
             "long_shadow_gate_variants_enabled": shadow_enabled,
+            "long_shadow_outcomes": shadow_outcomes,
         },
         "summary": {
             **summarize(results),
             "raw_captured_signals": raw_captured_count,
+            "shadow_outcomes": shadow_outcomes,
             "independent_signals": len(results),
             "suppressed_duplicate_signals": opportunity_stats["suppressed_duplicate_signals"],
         },
