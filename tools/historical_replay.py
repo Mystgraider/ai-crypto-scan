@@ -834,7 +834,8 @@ def run():
     def capture_long_gate(*args, **kwargs):
         result = original["evaluate_long_setup"](*args, **kwargs)
         long_gate_funnel["evaluations"] += 1
-        checks = result.get("checks", {}) if isinstance(result, dict) else {}
+        raw_checks = result.get("checks", {}) if isinstance(result, dict) else {}
+        checks = {str(name): bool(passed) for name, passed in raw_checks.items()}
         for name, passed in checks.items():
             bucket = long_gate_funnel["checks"].setdefault(
                 name, {"passed": 0, "failed": 0}
