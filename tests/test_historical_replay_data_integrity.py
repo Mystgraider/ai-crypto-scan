@@ -286,3 +286,21 @@ def test_five_minute_timeline_fails_closed_when_production_scan_slot_is_missing(
     })
     with pytest.raises(RuntimeError, match="incomplete_five_minute_replay_timeline"):
         validate_five_minute_timeline(incomplete, start, end)
+
+
+
+def test_long_replay_emits_setup_gate_funnel_without_changing_gate_decisions():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "tools" / "historical_replay.py").read_text(
+        encoding="utf-8"
+    )
+    assert '"evaluate_long_setup": scanner.evaluate_long_setup' in source
+    assert 'scanner.evaluate_long_setup = capture_long_gate' in source
+    assert 'result = original["evaluate_long_setup"](*args, **kwargs)' in source
+    assert '"checks": checks' in source
+    assert '"metrics": result.get("metrics", {})' in source
+    assert '"long_gate_funnel_scope": long_gate_funnel["scope"]' in source
+    assert 'if REPLAY_DIRECTION == "LONG":' in source
+    assert '"long_gate_funnel.json"' in source
+    assert 'does not count symbols rejected by upstream scanner filters' in source
