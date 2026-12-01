@@ -304,3 +304,19 @@ def test_long_replay_emits_setup_gate_funnel_without_changing_gate_decisions():
     assert 'if REPLAY_DIRECTION == "LONG":' in source
     assert '"long_gate_funnel.json"' in source
     assert 'does not count symbols rejected by upstream scanner filters' in source
+
+
+
+def test_long_replay_funnel_records_symbol_for_symbol_level_analysis():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    gate = (root / "engines" / "long_gate.py").read_text(encoding="utf-8")
+    scanner = (root / "scanner_v5.py").read_text(encoding="utf-8")
+    replay = (root / "tools" / "historical_replay.py").read_text(encoding="utf-8")
+
+    assert "symbol: str | None = None" in gate
+    assert '"symbol": symbol' in gate
+    long_block = scanner[scanner.index('if direction == "LONG" and CONFIG.get("long_setup_enabled", False):'):]
+    assert "symbol=symbol" in long_block
+    assert '"symbol": result.get("symbol")' in replay
