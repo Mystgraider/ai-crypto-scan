@@ -823,6 +823,11 @@ def run():
     }
 
     captured = []
+    # Research-only rejected-candidate ledger. These rows are never emitted as
+    # production signals; they are used only to test whether a LONG gate
+    # condition is blocking candidates whose existing risk contract would have
+    # produced a measurable historical outcome.
+    rejected_long_candidates = []
     active_long_shadow_variants = []
 
     # Research-only one-condition shadow tests. RRCE Stage 1 is deliberately
@@ -903,6 +908,28 @@ def run():
             "checks": checks,
             "metrics": result.get("metrics", {}) if isinstance(result, dict) else {},
         })
+
+        # Keep rejected candidates only when RRCE Stage 1 passed and the
+        # scanner already has a valid risk contract. This preserves RRCE as
+        # the structural authority while allowing a causal outcome test of
+        # downstream LONG conditions. No future data is used here.
+        if (
+            REPLAY_DIRECTION == "LONG"
+            and isinstance(result, dict)
+            and not bool(result.get("valid"))
+            and checks.get("rrce_stage1_alignment") is True
+            and isinstance(result.get("research_risk"), dict)
+            and all(result["research_risk"].get(k) is not None for k in ("entry", "sl", "tp1", "tp2", "tp3"))
+        ):
+            rejected_long_candidates.append({
+                "replay_time": replay_time.isoformat(),
+                "symbol": result.get("symbol"),
+                "checks": checks,
+                "metrics": result.get("metrics", {}),
+                "risk": result.get("research_risk"),
+                "risk_contract": result.get("research_risk_contract"),
+                "reason": reason,
+            })
         return result
 
     class ReplayAnalytics:
@@ -968,6 +995,120 @@ def run():
             os.environ.pop("SHORT_SIGNALS_ENABLED", None)
         else:
             os.environ["SHORT_SIGNALS_ENABLED"] = original_short_signals_enabled
+
+    rejected_candidate_outcomes = []
+    rejected_candidate_summary = {
+        "scope": "LONG candidates reaching evaluate_long_setup with RRCE Stage 1 passed",
+        "dedup_min_separation_minutes": 60,
+        "candidates_with_valid_risk": len(rejected_long_candidates),
+        "evaluated_candidates": 0,
+        "by_condition": {},
+        "by_primary_blocker": {},
+    }
+
+    if REPLAY_DIRECTION == "LONG" and rejected_long_candidates:
+        check_order = [
+            "4h_bullish_structure",
+            "4h_not_overbought",
+            "1h_bullish_structure",
+            "1h_trend_strength",
+            "1h_rsi_pullback_zone",
+            "1h_momentum_positive",
+            "1h_reclaim_ema20",
+            "1h_not_chasing",
+            "15m_bullish_structure",
+            "15m_trend_strength",
+            "15m_reclaim_or_momentum",
+            "live_not_chasing",
+        ]
+        buckets = {name: [] for name in check_order}
+        primary_buckets = {name: [] for name in check_order}
+        for candidate in sorted(rejected_long_candidates, key=lambda x: x["replay_time"]):
+            failed = [name for name in check_order if candidate["checks"].get(name) is False]
+            if not failed:
+                continue
+            primary = failed[0]
+            primary_buckets[primary].append(candidate)
+            for name in failed:
+                buckets[name].append(candidate)
+
+        def _dedup_candidates(items):
+            selected = []
+            last_by_symbol = {}
+            for candidate in sorted(items, key=lambda x: (x["symbol"] or "", x["replay_time"])):
+                ts = pd.Timestamp(candidate["replay_time"])
+                previous = last_by_symbol.get(candidate["symbol"])
+                if previous is not None and (ts - previous) < pd.Timedelta(minutes=60):
+                    continue
+                selected.append(candidate)
+                last_by_symbol[candidate["symbol"]] = ts
+            return selected
+
+        def _evaluate_bucket(condition, items, attribution):
+            selected = _dedup_candidates(items)
+            bucket = {
+                "condition": condition,
+                "attribution": attribution,
+                "candidates_before_dedup": len(items),
+                "candidates_after_60m_dedup": len(selected),
+                "tp": 0,
+                "sl": 0,
+                "expired": 0,
+                "incomplete": 0,
+                "outcomes": {},
+            }
+            for candidate in selected:
+                pseudo_signal = {
+                    "symbol": candidate["symbol"],
+                    "direction": "LONG",
+                    "entry": candidate["risk"]["entry"],
+                    "sl": candidate["risk"]["sl"],
+                    "tp1": candidate["risk"]["tp1"],
+                    "tp2": candidate["risk"]["tp2"],
+                    "tp3": candidate["risk"]["tp3"],
+                    "_replay_time": candidate["replay_time"],
+                }
+                outcome = historical_outcome(
+                    pseudo_signal,
+                    store.candles[(candidate["symbol"], "5m")],
+                )
+                status = outcome["status"]
+                bucket["outcomes"][status] = bucket["outcomes"].get(status, 0) + 1
+                if status in {"TP1_HIT", "TP2_HIT", "TP3_HIT"}:
+                    bucket["tp"] += 1
+                elif status == "SL_HIT":
+                    bucket["sl"] += 1
+                elif status == "EXPIRED":
+                    bucket["expired"] += 1
+                elif status == "INCOMPLETE_DATA":
+                    bucket["incomplete"] += 1
+                rejected_candidate_outcomes.append({
+                    "replay_time": candidate["replay_time"],
+                    "symbol": candidate["symbol"],
+                    "condition": condition,
+                    "attribution": attribution,
+                    "risk_contract": candidate["risk_contract"],
+                    "checks_failed": [
+                        name for name in check_order if candidate["checks"].get(name) is False
+                    ],
+                    "risk": candidate["risk"],
+                    "outcome": status,
+                    "event_time": outcome.get("event_time"),
+                    "milestones": outcome.get("milestones", []),
+                })
+            resolved = bucket["tp"] + bucket["sl"]
+            bucket["tp_vs_sl_pct"] = round(100 * bucket["tp"] / resolved, 2) if resolved else None
+            return bucket
+
+        for condition in check_order:
+            rejected_candidate_summary["by_condition"][condition] = _evaluate_bucket(
+                condition, buckets[condition], "all_failed_conditions"
+            )
+            rejected_candidate_summary["by_primary_blocker"][condition] = _evaluate_bucket(
+                condition, primary_buckets[condition], "first_failed_condition"
+            )
+
+        rejected_candidate_summary["evaluated_candidates"] = len(rejected_candidate_outcomes)
 
     raw_captured_count = len(captured)
     if REPLAY_DIRECTION == "LONG":
@@ -1144,6 +1285,7 @@ def run():
             "long_gate_evaluations": long_gate_funnel["evaluations"],
             "long_shadow_gate_variants_enabled": shadow_enabled,
             "long_shadow_outcomes": shadow_outcomes,
+            "long_rejected_candidate_summary": rejected_candidate_summary,
         },
         "summary": {
             **summarize(results),
@@ -1151,8 +1293,10 @@ def run():
             "shadow_outcomes": shadow_outcomes,
             "independent_signals": len(results),
             "suppressed_duplicate_signals": opportunity_stats["suppressed_duplicate_signals"],
+            "rejected_candidate_summary": rejected_candidate_summary,
         },
         "results": results,
+        "rejected_candidate_outcomes": rejected_candidate_outcomes,
     }
     RESULTS.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
     funnel_payload = {
@@ -1177,6 +1321,27 @@ def run():
     if REPLAY_DIRECTION == "LONG":
         (ROOT / "long_gate_funnel.json").write_text(
             json.dumps(funnel_payload, indent=2, default=str), encoding="utf-8"
+        )
+        (ROOT / "long_rejected_candidate_outcomes.json").write_text(
+            json.dumps(
+                {
+                    "metadata": {
+                        "generated_at": datetime.now(timezone.utc).isoformat(),
+                        "start": start.isoformat(),
+                        "end": end.isoformat(),
+                        "days": DAYS,
+                        "offset_days": OFFSET_DAYS,
+                        "direction": "LONG",
+                        "policy": "RRCE Stage 1 must pass; evaluate existing risk contract for candidates rejected by LONG gate conditions; no production signal is emitted",
+                        "dedup_min_separation_minutes": 60,
+                    },
+                    "summary": rejected_candidate_summary,
+                    "results": rejected_candidate_outcomes,
+                },
+                indent=2,
+                default=str,
+            ),
+            encoding="utf-8",
         )
     print(json.dumps(payload["summary"], indent=2))
     print(f"RESULT_FILE={RESULTS}")
