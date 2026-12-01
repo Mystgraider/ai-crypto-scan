@@ -83,6 +83,33 @@ jobs:
           BACKTEST_DIRECTION: "LONG"
         run: python tools/historical_replay.py
 
+      - name: Validate LONG funnel telemetry artifact
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("long_gate_funnel.json")
+          if not path.is_file():
+              raise SystemExit("missing_long_gate_funnel_artifact")
+          payload = json.loads(path.read_text(encoding="utf-8"))
+          meta = payload.get("metadata", {})
+          summary = payload.get("summary", {})
+          if meta.get("direction") != "LONG":
+              raise SystemExit(f"funnel_direction_mismatch: {meta.get('direction')}")
+          if "LONG setup-gate evaluations" not in meta.get("scope", ""):
+              raise SystemExit(f"unexpected_funnel_scope: {meta.get('scope')}")
+          if int(summary.get("evaluations", -1)) < 0:
+              raise SystemExit("invalid_long_funnel_evaluation_count")
+          print(json.dumps({
+              "direction": meta.get("direction"),
+              "scope": meta.get("scope"),
+              "evaluations": summary.get("evaluations"),
+              "checks": summary.get("checks", {}),
+              "rejection_reasons": summary.get("rejection_reasons", {}),
+          }, indent=2))
+          PY
+
       - name: Validate LONG chunk contract
         env:
           EXPECTED_OFFSET: ${{ matrix.offset_days }}
@@ -125,7 +152,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: long-holdout-window-60-chunk-${{ matrix.offset_days }}
-          path: backtest_results.json
+          path: |
+            backtest_results.json
+            long_gate_funnel.json
           if-no-files-found: error
           retention-days: 21
 
