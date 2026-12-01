@@ -1047,6 +1047,16 @@ def main():
                         require_rrce_stage1=bool(CONFIG.get("long_require_rrce_stage1", True)),
                         require_rrce_stage2=bool(CONFIG.get("long_require_rrce_stage2", True)),
                     )
+                    # Research-only candidate telemetry: preserve the exact risk
+                    # contract already computed by the scanner before LONG gating blocks it.
+                    # This never changes production eligibility or risk levels.
+                    if isinstance(long_setup, dict):
+                        long_setup["research_risk"] = (
+                            dict(rrce_risk) if isinstance(rrce_risk, dict) else None
+                        )
+                        long_setup["research_risk_contract"] = (
+                            "RRCE_STAGE4" if rrce_execution_stage4 is not None else "ATR_FALLBACK"
+                        )
                     if not long_setup.get("valid"):
                         skip["long_setup"] = skip.get("long_setup", 0) + 1
                         _trace(
