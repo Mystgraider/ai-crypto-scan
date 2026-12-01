@@ -846,7 +846,7 @@ def run():
                 long_gate_funnel["rejection_reasons"].get(str(reason), 0) + 1
             )
         long_gate_funnel["observations"].append({
-            "replay_time": replay_time.isoformat() if "replay_time" in locals() else None,
+            "replay_time": replay_time.isoformat(),
             "valid": bool(result.get("valid")) if isinstance(result, dict) else False,
             "reason": reason,
             "checks": checks,
