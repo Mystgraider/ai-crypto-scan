@@ -81,6 +81,7 @@ jobs:
           BACKTEST_OFFSET_DAYS: ${{ matrix.offset_days }}
           BACKTEST_ANCHOR_UTC: ${{ github.event.pull_request.updated_at }}
           BACKTEST_DIRECTION: "LONG"
+          LONG_SHADOW_GATE_VARIANTS: "true"
         run: python tools/historical_replay.py
 
       - name: Validate LONG funnel telemetry artifact
