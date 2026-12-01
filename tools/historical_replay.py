@@ -848,6 +848,7 @@ def run():
             )
         long_gate_funnel["observations"].append({
             "replay_time": replay_time.isoformat(),
+            "symbol": result.get("symbol") if isinstance(result, dict) else None,
             "valid": bool(result.get("valid")) if isinstance(result, dict) else False,
             "reason": reason,
             "checks": checks,
