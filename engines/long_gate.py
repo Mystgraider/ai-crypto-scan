@@ -16,6 +16,7 @@ def evaluate_long_setup(
     df_15m: pd.DataFrame | None,
     live_price: float,
     *,
+    symbol: str | None = None,
     rsi_floor: float = 50.0,
     rsi_ceiling: float = 60.0,
     rsi_4h_ceiling: float = 68.0,
@@ -27,7 +28,7 @@ def evaluate_long_setup(
     require_rrce_stage1: bool = True,
     require_rrce_stage2: bool = True,
 ) -> dict[str, Any]:
-    result: dict[str, Any] = {"valid": False, "setup": "LONG_PULLBACK_RECLAIM", "reason": None}
+    result: dict[str, Any] = {"valid": False, "setup": "LONG_PULLBACK_RECLAIM", "reason": None, "symbol": symbol}
     if df_1h is None or len(df_1h) < 4:
         result["reason"] = "long_1h_insufficient_data"; return result
     if df_4h is None or len(df_4h) < 2:
