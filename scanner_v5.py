@@ -1035,6 +1035,7 @@ def main():
                         df_4h=df_4h,
                         df_15m=df_rrce_15m,
                         live_price=price,
+                        symbol=symbol,
                         rsi_floor=float(CONFIG.get("long_rsi_floor", 50.0)),
                         rsi_ceiling=float(CONFIG.get("long_rsi_ceiling", 60.0)),
                         rsi_4h_ceiling=float(CONFIG.get("long_rsi_4h_ceiling", 68.0)),
