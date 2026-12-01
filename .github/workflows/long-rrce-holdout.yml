@@ -156,6 +156,7 @@ jobs:
           path: |
             backtest_results.json
             long_gate_funnel.json
+            long_rejected_candidate_outcomes.json
           if-no-files-found: error
           retention-days: 21
 
@@ -195,6 +196,70 @@ jobs:
         with:
           name: long-holdout-window-60-chunk-40
           path: replay-chunks/long-holdout-window-60-chunk-40
+
+      - name: Merge blocked LONG candidate outcomes
+        run: |
+          python - <<'PY'
+          import json
+          from collections import defaultdict
+          from pathlib import Path
+
+          root = Path("replay-chunks")
+          files = sorted(root.rglob("long_rejected_candidate_outcomes.json"))
+          if len(files) != 3:
+              raise SystemExit(f"expected three blocked-candidate artifacts, found {len(files)}")
+
+          rows = []
+          metadata = []
+          for path in files:
+              payload = json.loads(path.read_text(encoding="utf-8"))
+              metadata.append(payload.get("metadata", {}))
+              rows.extend(payload.get("results", []))
+
+          by_condition = defaultdict(lambda: {"tp": 0, "sl": 0, "expired": 0, "incomplete": 0, "rows": 0})
+          by_primary = defaultdict(lambda: {"tp": 0, "sl": 0, "expired": 0, "incomplete": 0, "rows": 0})
+
+          for row in rows:
+              bucket = by_condition[row["condition"]] if row["attribution"] == "all_failed_conditions" else by_primary[row["condition"]]
+              bucket["rows"] += 1
+              status = row["outcome"]
+              if status in {"TP1_HIT", "TP2_HIT", "TP3_HIT"}:
+                  bucket["tp"] += 1
+              elif status == "SL_HIT":
+                  bucket["sl"] += 1
+              elif status == "EXPIRED":
+                  bucket["expired"] += 1
+              elif status == "INCOMPLETE_DATA":
+                  bucket["incomplete"] += 1
+
+          def finalize(source):
+              out = {}
+              for condition, bucket in sorted(source.items()):
+                  resolved = bucket["tp"] + bucket["sl"]
+                  item = dict(bucket)
+                  item["tp_vs_sl_pct"] = round(100 * bucket["tp"] / resolved, 2) if resolved else None
+                  out[condition] = item
+              return out
+
+          merged = {
+              "metadata": {
+                  "direction": "LONG",
+                  "source_chunks": [m.get("offset_days") for m in metadata],
+                  "dedup_min_separation_minutes": 60,
+                  "policy": "RRCE Stage 1 passed; existing scanner risk contract; no production signal emission",
+              },
+              "summary": {
+                  "rows": len(rows),
+                  "by_condition": finalize(by_condition),
+                  "by_primary_blocker": finalize(by_primary),
+              },
+              "results": rows,
+          }
+          Path("merged/long_rejected_candidate_outcomes.json").write_text(
+              json.dumps(merged, indent=2), encoding="utf-8"
+          )
+          print(json.dumps(merged["summary"], indent=2))
+          PY
 
       - name: Verify downloaded chunks and merge
         run: |
@@ -296,6 +361,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: long-rrce-30d-audit
-          path: merged/long_window_60.json
+          path: |
+            merged/long_window_60.json
+            merged/long_rejected_candidate_outcomes.json
           if-no-files-found: error
           retention-days: 30
