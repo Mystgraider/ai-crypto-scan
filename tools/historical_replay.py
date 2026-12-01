@@ -823,15 +823,42 @@ def run():
     }
 
     captured = []
+    active_long_shadow_variants = []
+
+    # Research-only one-condition shadow tests. RRCE Stage 1 is deliberately
+    # excluded: it remains the structural authority for LONG eligibility.
+    LONG_SHADOW_VARIANTS = {
+        "relax_4h_bullish_structure": "4h_bullish_structure",
+        "relax_4h_not_overbought": "4h_not_overbought",
+        "relax_1h_bullish_structure": "1h_bullish_structure",
+        "relax_1h_trend_strength": "1h_trend_strength",
+        "relax_1h_rsi_pullback_zone": "1h_rsi_pullback_zone",
+        "relax_1h_momentum_positive": "1h_momentum_positive",
+        "relax_1h_reclaim_ema20": "1h_reclaim_ema20",
+        "relax_1h_not_chasing": "1h_not_chasing",
+        "relax_15m_bullish_structure": "15m_bullish_structure",
+        "relax_15m_trend_strength": "15m_trend_strength",
+        "relax_15m_reclaim_or_momentum": "15m_reclaim_or_momentum",
+        "relax_live_not_chasing": "live_not_chasing",
+    }
+    shadow_enabled = REPLAY_DIRECTION == "LONG" and os.getenv(
+        "LONG_SHADOW_GATE_VARIANTS", "false"
+    ).strip().lower() == "true"
+
     long_gate_funnel = {
         "scope": "LONG setup-gate evaluations after upstream scanner filters",
         "evaluations": 0,
         "checks": {},
         "rejection_reasons": {},
+        "shadow_variants": {
+            name: {"condition_ignored": condition, "signals": 0, "tp": 0, "sl": 0, "expired": 0}
+            for name, condition in LONG_SHADOW_VARIANTS.items()
+        } if shadow_enabled else {},
         "observations": [],
     }
 
     def capture_long_gate(*args, **kwargs):
+        nonlocal active_long_shadow_variants
         result = original["evaluate_long_setup"](*args, **kwargs)
         long_gate_funnel["evaluations"] += 1
         raw_checks = result.get("checks", {}) if isinstance(result, dict) else {}
@@ -841,8 +868,28 @@ def run():
                 name, {"passed": 0, "failed": 0}
             )
             bucket["passed" if bool(passed) else "failed"] += 1
+
+        baseline_valid = bool(result.get("valid")) if isinstance(result, dict) else False
+        active_long_shadow_variants = []
+        if shadow_enabled and not baseline_valid and checks:
+            # Exactly one failed condition may be ignored. This is a causal
+            # diagnostic, not a production gate change. RRCE Stage 1 remains
+            # mandatory and is never shadowed.
+            for variant, ignored in LONG_SHADOW_VARIANTS.items():
+                if ignored in {"rrce_stage1_alignment", "rrce_stage2_liquidity_alignment"}:
+                    continue
+                if ignored in checks and not checks[ignored]:
+                    if all(passed for name, passed in checks.items() if name != ignored):
+                        active_long_shadow_variants.append(variant)
+
+            if active_long_shadow_variants:
+                result = dict(result)
+                result["valid"] = True
+                result["research_shadow"] = True
+                result["research_shadow_variants"] = list(active_long_shadow_variants)
+                result["reason"] = "research_shadow_one_condition"
         reason = result.get("reason") if isinstance(result, dict) else "invalid_result"
-        if reason:
+        if reason and not result.get("research_shadow"):
             long_gate_funnel["rejection_reasons"][str(reason)] = (
                 long_gate_funnel["rejection_reasons"].get(str(reason), 0) + 1
             )
@@ -850,6 +897,8 @@ def run():
             "replay_time": replay_time.isoformat(),
             "symbol": result.get("symbol") if isinstance(result, dict) else None,
             "valid": bool(result.get("valid")) if isinstance(result, dict) else False,
+            "research_shadow": bool(result.get("research_shadow")) if isinstance(result, dict) else False,
+            "research_shadow_variants": result.get("research_shadow_variants", []) if isinstance(result, dict) else [],
             "reason": reason,
             "checks": checks,
             "metrics": result.get("metrics", {}) if isinstance(result, dict) else {},
@@ -899,6 +948,7 @@ def run():
             def capture(**sig):
                 sig["_replay_time"] = replay_time.isoformat()
                 sig["_replay_timestamp"] = replay_time
+                sig["_long_shadow_variants"] = list(active_long_shadow_variants)
                 captured.append(sig)
 
             scanner.save_signal = capture
@@ -959,6 +1009,7 @@ def run():
             {
                 "replay_time": sig["_replay_time"],
                 "research_opportunity_id": sig.get("_research_opportunity_id"),
+                "long_shadow_variants": sig.get("_long_shadow_variants", []),
                 "symbol": symbol,
                 "direction": sig["direction"],
                 # Signal-time values from the same completed 1H indicator row
@@ -1071,6 +1122,7 @@ def run():
             "independent_signals": len(captured),
             "long_gate_funnel_scope": long_gate_funnel["scope"],
             "long_gate_evaluations": long_gate_funnel["evaluations"],
+            "long_shadow_gate_variants_enabled": shadow_enabled,
         },
         "summary": {
             **summarize(results),
@@ -1096,6 +1148,7 @@ def run():
             "evaluations": long_gate_funnel["evaluations"],
             "checks": long_gate_funnel["checks"],
             "rejection_reasons": long_gate_funnel["rejection_reasons"],
+            "shadow_variants": long_gate_funnel["shadow_variants"],
         },
         "observations": long_gate_funnel["observations"],
     }
