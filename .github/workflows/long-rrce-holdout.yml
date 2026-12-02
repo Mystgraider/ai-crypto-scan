@@ -241,6 +241,8 @@ jobs:
                   out[condition] = item
               return out
 
+          Path("merged").mkdir(parents=True, exist_ok=True)
+
           merged = {
               "metadata": {
                   "direction": "LONG",
