@@ -11,7 +11,6 @@ on:
       - ".github/workflows/long-shadow-replay.yml"
       - "tools/historical_replay.py"
       - "tests/test_historical_replay_direction.py"
-      - "tests/test_long_replay_warmup.py"
   workflow_dispatch:
     inputs:
       days:
