@@ -1,0 +1,63 @@
+name: LONG Shadow Historical Replay
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Historical replay window"
+        required: true
+        default: "7"
+        type: choice
+        options:
+          - "7"
+          - "14"
+          - "30"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: long-shadow-replay
+  cancel-in-progress: false
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      PYTHONUNBUFFERED: "1"
+      REPLAY_DIRECTION: "LONG"
+      BACKTEST_DAYS: ${{ inputs.days }}
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify LONG replay isolation
+        run: pytest -q tests/test_historical_replay_direction.py
+
+      - name: Run isolated LONG historical replay
+        run: |
+          set -o pipefail
+          python tools/historical_replay.py 2>&1 | tee long_shadow_replay.log
+
+      - name: Upload LONG replay results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: long-shadow-replay-${{ inputs.days }}d
+          path: |
+            backtest_results.json
+            long_shadow_replay.log
+          if-no-files-found: warn
+          retention-days: 30
