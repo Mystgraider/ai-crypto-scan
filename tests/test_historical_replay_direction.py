@@ -64,6 +64,7 @@ def test_short_replay_warmup_remains_unchanged(monkeypatch):
 
 def test_replay_loader_appends_causal_forming_candles(monkeypatch):
     import pandas as pd
+    import tools.historical_replay as replay
     from indicators.indicators import Indicators
     from tools.historical_replay import HistoricalStore, ReplayMarketLoader, assert_replay_boundary
 
