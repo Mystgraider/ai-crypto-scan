@@ -1,62 +1,26 @@
 {
   "ARB/USDT:USDT|SHORT": {
     "direction": "SHORT",
-    "first_seen": "2026-12-03T19:32:14.697615+00:00",
-    "last_seen": "2026-12-03T19:32:14.697615+00:00",
+    "first_seen": "2026-12-04T09:59:33.082674+00:00",
+    "last_seen": "2026-12-04T09:59:33.082674+00:00",
     "observations": 1,
     "pool_level": 0.11978,
     "range_high": 0.12143,
     "range_low": 0.1059,
     "regime": "BEAR_CAUTION",
-    "sweep_extreme": 0.12266,
+    "sweep_extreme": 0.12029,
     "symbol": "ARB/USDT:USDT"
   },
-  "CKB/USDT:USDT|SHORT": {
+  "SUSHI/USDT:USDT|SHORT": {
     "direction": "SHORT",
-    "first_seen": "2026-12-03T19:32:16.491371+00:00",
-    "last_seen": "2026-12-03T19:32:16.491371+00:00",
+    "first_seen": "2026-12-04T09:58:27.846859+00:00",
+    "last_seen": "2026-12-04T09:58:27.846859+00:00",
     "observations": 1,
-    "pool_level": 0.000889,
-    "range_high": 0.000889,
-    "range_low": 0.000748,
+    "pool_level": 0.1529,
+    "range_high": 0.1647,
+    "range_low": 0.138,
     "regime": "BEAR_CAUTION",
-    "sweep_extreme": 0.000925,
-    "symbol": "CKB/USDT:USDT"
-  },
-  "INJ/USDT:USDT|SHORT": {
-    "direction": "SHORT",
-    "first_seen": "2026-12-03T19:32:11.389635+00:00",
-    "last_seen": "2026-12-03T19:32:11.389635+00:00",
-    "observations": 1,
-    "pool_level": 6.338,
-    "range_high": 6.566,
-    "range_low": 5.667,
-    "regime": "BEAR_CAUTION",
-    "sweep_extreme": 6.42,
-    "symbol": "INJ/USDT:USDT"
-  },
-  "OP/USDT:USDT|SHORT": {
-    "direction": "SHORT",
-    "first_seen": "2026-12-03T19:31:34.917713+00:00",
-    "last_seen": "2026-12-03T19:31:34.917713+00:00",
-    "observations": 1,
-    "pool_level": 0.0743,
-    "range_high": 0.0772,
-    "range_low": 0.0645,
-    "regime": "BEAR_CAUTION",
-    "sweep_extreme": 0.0751,
-    "symbol": "OP/USDT:USDT"
-  },
-  "USDC/USDT:USDT|SHORT": {
-    "direction": "SHORT",
-    "first_seen": "2026-12-03T19:32:06.420796+00:00",
-    "last_seen": "2026-12-03T19:32:06.420796+00:00",
-    "observations": 1,
-    "pool_level": 1.0006,
-    "range_high": 1.0007,
-    "range_low": 0.9999,
-    "regime": "BEAR_CAUTION",
-    "sweep_extreme": 1.0009,
-    "symbol": "USDC/USDT:USDT"
+    "sweep_extreme": 0.1531,
+    "symbol": "SUSHI/USDT:USDT"
   }
 }
