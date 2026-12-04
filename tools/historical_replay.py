@@ -59,9 +59,24 @@ DATA_SYMBOLS = list(dict.fromkeys(SYMBOLS + ["BTC/USDT:USDT"]))
 INTERVALS = {"1h": "1h", "4h": "4h", "15m": "15m", "5m": "5m"}
 INTERVAL_DELTAS = {"1h": pd.Timedelta(hours=1), "4h": pd.Timedelta(hours=4), "15m": pd.Timedelta(minutes=15), "5m": pd.Timedelta(minutes=5)}
 DAYS = int(os.getenv("BACKTEST_DAYS", "7"))
+REPLAY_DIRECTION = os.getenv("REPLAY_DIRECTION", "LONG").strip().upper()
+if REPLAY_DIRECTION not in {"LONG", "SHORT", "BOTH"}:
+    raise ValueError("REPLAY_DIRECTION must be LONG, SHORT, or BOTH")
 WARMUP_HOURS = 120
 BINANCE = "https://fapi.binance.com/fapi/v1"
 BINANCE_DATA = "https://fapi.binance.com/futures/data"
+
+
+def replay_candidate_directions(policy, replay_direction: str, trend_direction: str, require_trend_gate: bool):
+    """Apply a replay-only direction override without changing production policy."""
+    mode = str(replay_direction).strip().upper()
+    if mode == "LONG":
+        return ["LONG"]
+    if mode == "SHORT":
+        return ["SHORT"]
+    if mode == "BOTH":
+        return policy(trend_direction, require_trend_gate)
+    raise ValueError("replay_direction must be LONG, SHORT, or BOTH")
 
 
 def symbol_to_binance(symbol: str) -> str:
@@ -507,6 +522,7 @@ def run():
         "circuit_check": scanner.circuit_check,
         "SignalTracker": scanner.SignalTracker,
         "AnalyticsEngine": scanner.AnalyticsEngine,
+        "get_candidate_directions": scanner.get_candidate_directions,
     }
 
     captured = []
@@ -537,6 +553,15 @@ def run():
         }
         scanner.SignalTracker = ReplayTracker
         scanner.AnalyticsEngine = ReplayAnalytics
+        scanner.get_candidate_directions = (
+            lambda trend_direction, require_trend_gate:
+                replay_candidate_directions(
+                    original["get_candidate_directions"],
+                    REPLAY_DIRECTION,
+                    trend_direction,
+                    require_trend_gate,
+                )
+        )
 
         for i, row in enumerate(timeline.itertuples(index=False), start=1):
             replay_time = pd.Timestamp(row.timestamp) + INTERVAL_DELTAS["1h"]
@@ -594,6 +619,7 @@ def run():
             "end": end.isoformat(),
             "days": DAYS,
             "symbols": SYMBOLS,
+            "replay_direction": REPLAY_DIRECTION,
             "timeframes": list(INTERVALS),
             "lookahead_policy": "future candles begin strictly after replay timestamp",
             "same_candle_conflict_policy": "SL first, matching SignalTracker",
