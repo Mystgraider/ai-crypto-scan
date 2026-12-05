@@ -27,6 +27,7 @@ import csv
 import json
 import math
 import os
+import re
 import time
 import urllib.parse
 import urllib.request
@@ -77,6 +78,38 @@ def replay_candidate_directions(policy, replay_direction: str, trend_direction: 
     if mode == "BOTH":
         return policy(trend_direction, require_trend_gate)
     raise ValueError("replay_direction must be LONG, SHORT, or BOTH")
+
+
+def parse_signal_telemetry(message: str) -> dict:
+    """Extract indicator/MTF diagnostics from the scanner's emitted alert.
+
+    scanner_v5 computes these values on each candidate, but its save_signal()
+    call intentionally persists only a subset. The replay intercepts the alert
+    immediately before save_signal() to retain the full diagnostic payload
+    without changing production scanner or SHORT strategy code.
+    """
+    patterns = {
+        "stoch_k": r"StochK:([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))",
+        "macd_hist": r"MACD hist:([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))",
+        "bb_pct_b": r"BB%B:([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))",
+    }
+    values = {}
+    for field, pattern in patterns.items():
+        match = re.search(pattern, str(message))
+        if not match:
+            raise ValueError(f"replay_alert_missing_{field}")
+        values[field] = float(match.group(1))
+
+    mtf = re.search(
+        r"MTF:\\s*<i>([A-Z_]+)\\s+4H\\s*/\\s*([A-Z_]+)\\s+15M\\s*\\(([A-Z_]+)\\)</i>",
+        str(message),
+    )
+    if not mtf:
+        raise ValueError("replay_alert_missing_mtf_directions")
+    values["mtf_4h"] = mtf.group(1)
+    values["mtf_15m"] = mtf.group(2)
+    values["mtf_status"] = mtf.group(3)
+    return values
 
 
 class ReplayCooldown:
@@ -668,7 +701,13 @@ def run():
         replay_clock = {"now": None}
         scanner.is_on_cooldown = lambda symbol: replay_cooldown.is_on_cooldown(symbol, replay_clock["now"])
         scanner.set_cooldown = lambda symbol: replay_cooldown.set_cooldown(symbol, replay_clock["now"])
-        scanner.send_telegram_alert = lambda message: None
+        pending_alert_telemetry = {}
+
+        def capture_alert(message):
+            pending_alert_telemetry.clear()
+            pending_alert_telemetry.update(parse_signal_telemetry(message))
+
+        scanner.send_telegram_alert = capture_alert
         scanner.circuit_check = lambda: {
             "is_tripped": False,
             "losses_today": 0,
@@ -696,6 +735,10 @@ def run():
             scanner.TopSymbolsLoader = lambda: ReplayTopSymbols(SYMBOLS)
 
             def capture(**sig):
+                if not pending_alert_telemetry:
+                    raise RuntimeError("replay_signal_missing_preceding_alert_telemetry")
+                sig.update(pending_alert_telemetry)
+                pending_alert_telemetry.clear()
                 sig["_replay_time"] = replay_time.isoformat()
                 captured.append(sig)
 
@@ -761,6 +804,7 @@ def run():
             "same_candle_conflict_policy": "SL first, matching SignalTracker",
             "signal_cooldown_hours": float(scanner.CONFIG.get("signal_cooldown_hours", 4)),
             "cooldown_simulation": "production symbol-level cooldown replayed in memory",
+            "signal_telemetry_source": "scanner alert payload captured before save_signal; no production scanner changes",
             "production_code_modified": False,
             "harness_mode": "scanner_v5.main historical injection",
         },
