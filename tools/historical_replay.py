@@ -79,6 +79,25 @@ def replay_candidate_directions(policy, replay_direction: str, trend_direction: 
     raise ValueError("replay_direction must be LONG, SHORT, or BOTH")
 
 
+class ReplayCooldown:
+    """In-memory replay of the production symbol-level cooldown contract."""
+
+    def __init__(self, hours: float):
+        if hours < 0:
+            raise ValueError("cooldown_hours_must_be_nonnegative")
+        self.hours = float(hours)
+        self.last_signal_at = {}
+
+    def is_on_cooldown(self, symbol: str, now) -> bool:
+        last = self.last_signal_at.get(symbol)
+        if last is None:
+            return False
+        return pd.Timestamp(now) - last < pd.Timedelta(hours=self.hours)
+
+    def set_cooldown(self, symbol: str, now) -> None:
+        self.last_signal_at[symbol] = pd.Timestamp(now)
+
+
 def symbol_to_binance(symbol: str) -> str:
     """Convert ccxt perpetual symbols to Binance Vision archive symbols."""
     base = symbol.split("/")[0]
@@ -535,6 +554,25 @@ def summarize(rows: list[dict]) -> dict:
     breakeven = [r for r in terminal if r["outcome"] == "BE_STOP_HIT"]
     tp1_touched = [r for r in rows if "TP1" in r.get("milestones", [])]
     tp2_touched = [r for r in rows if "TP2" in r.get("milestones", [])]
+    daily_counts = {}
+    for row in rows:
+        replay_time = row.get("replay_time")
+        if replay_time:
+            day = pd.Timestamp(replay_time).date().isoformat()
+            daily_counts[day] = daily_counts.get(day, 0) + 1
+
+    by_mtf = {}
+    for field in ("mtf_4h", "mtf_15m", "mtf_status"):
+        buckets = {}
+        for row in rows:
+            label = str(row.get(field) or "UNKNOWN")
+            item = buckets.setdefault(label, {"signals": 0, "tp3": 0, "initial_sl": 0, "breakeven_exit": 0})
+            item["signals"] += 1
+            item["tp3"] += int(row["outcome"] == "TP3_HIT")
+            item["initial_sl"] += int(row["outcome"] == "SL_HIT")
+            item["breakeven_exit"] += int(row["outcome"] == "BE_STOP_HIT")
+        by_mtf[field] = buckets
+
     by_rrce = {}
     for r in rows:
         bucket = r["rrce_status"]
@@ -565,6 +603,14 @@ def summarize(rows: list[dict]) -> dict:
         "tp1_touched": len(tp1_touched),
         "tp2_touched": len(tp2_touched),
         "tp3_vs_initial_sl_pct": round(100 * len(tp3) / (len(tp3) + len(initial_sl)), 2) if tp3 or initial_sl else None,
+        "daily_signal_counts": daily_counts,
+        "calendar_days": DAYS,
+        "active_days": len(daily_counts),
+        "average_signals_per_calendar_day": round(len(rows) / DAYS, 2) if DAYS else None,
+        "max_signals_per_day": max(daily_counts.values(), default=0),
+        "days_with_1_to_3_signals": sum(1 for count in daily_counts.values() if 1 <= count <= 3),
+        "days_with_zero_signals": max(0, DAYS - len(daily_counts)),
+        "by_mtf": by_mtf,
         "by_rrce_status": by_rrce,
     }
 
@@ -618,8 +664,10 @@ def run():
             return None
 
     try:
-        scanner.is_on_cooldown = lambda symbol: False
-        scanner.set_cooldown = lambda symbol: None
+        replay_cooldown = ReplayCooldown(float(scanner.CONFIG.get("signal_cooldown_hours", 4)))
+        replay_clock = {"now": None}
+        scanner.is_on_cooldown = lambda symbol: replay_cooldown.is_on_cooldown(symbol, replay_clock["now"])
+        scanner.set_cooldown = lambda symbol: replay_cooldown.set_cooldown(symbol, replay_clock["now"])
         scanner.send_telegram_alert = lambda message: None
         scanner.circuit_check = lambda: {
             "is_tripped": False,
@@ -640,6 +688,7 @@ def run():
 
         for i, row in enumerate(timeline.itertuples(index=False), start=1):
             replay_time = pd.Timestamp(row.timestamp) + INTERVAL_DELTAS["1h"]
+            replay_clock["now"] = replay_time
             store.end = replay_time
             assert_replay_boundary(store)
 
@@ -676,6 +725,18 @@ def run():
                 "rrce_failed_stage": sig.get("rrce_failed_stage", ""),
                 "rrce_choch_confirmed": bool(sig.get("rrce_choch_confirmed")),
                 "rrce_risk_contract": sig.get("rrce_risk_contract", "ATR_FALLBACK"),
+                "mtf_status": sig.get("mtf_status", "UNKNOWN"),
+                "mtf_4h": sig.get("mtf_4h", "UNKNOWN"),
+                "mtf_15m": sig.get("mtf_15m", "UNKNOWN"),
+                "rsi": sig.get("rsi"),
+                "adx": sig.get("adx"),
+                "rel_volume": sig.get("rel_volume"),
+                "macd_hist": sig.get("macd_hist"),
+                "stoch_k": sig.get("stoch_k"),
+                "bb_pct_b": sig.get("bb_pct_b"),
+                "btc_regime": sig.get("btc_regime"),
+                "oi_signal": sig.get("oi_signal"),
+                "funding_pct": sig.get("funding_pct"),
                 "entry": sig.get("entry"),
                 "sl": sig.get("sl"),
                 "tp1": sig.get("tp1"),
@@ -698,6 +759,8 @@ def run():
             "timeframes": list(INTERVALS),
             "lookahead_policy": "future candles begin strictly after replay timestamp",
             "same_candle_conflict_policy": "SL first, matching SignalTracker",
+            "signal_cooldown_hours": float(scanner.CONFIG.get("signal_cooldown_hours", 4)),
+            "cooldown_simulation": "production symbol-level cooldown replayed in memory",
             "production_code_modified": False,
             "harness_mode": "scanner_v5.main historical injection",
         },
