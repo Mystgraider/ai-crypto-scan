@@ -35,3 +35,226 @@ def test_invalid_replay_direction_is_rejected():
 
     with pytest.raises(ValueError, match="replay_direction"):
         replay_candidate_directions(lambda *args: [], "SIDEWAYS", "NONE", False)
+
+
+def test_long_replay_warmup_covers_indicator_minimum(monkeypatch):
+    import importlib
+    import tools.historical_replay as replay
+
+    monkeypatch.setenv("REPLAY_DIRECTION", "LONG")
+    replay = importlib.reload(replay)
+    assert replay.WARMUP_HOURS >= 60 * 4
+    assert min(replay.WARMUP_HOURS // 4, 100) == 100
+
+    monkeypatch.setenv("REPLAY_DIRECTION", "LONG")
+    importlib.reload(replay)
+
+
+def test_short_replay_warmup_remains_unchanged(monkeypatch):
+    import importlib
+    import tools.historical_replay as replay
+
+    monkeypatch.setenv("REPLAY_DIRECTION", "SHORT")
+    replay = importlib.reload(replay)
+    assert replay.WARMUP_HOURS == 120
+
+    monkeypatch.setenv("REPLAY_DIRECTION", "LONG")
+    importlib.reload(replay)
+
+
+def test_replay_loader_appends_causal_forming_candles(monkeypatch):
+    import pandas as pd
+    import tools.historical_replay as replay
+    from indicators.indicators import Indicators
+    from tools.historical_replay import HistoricalStore, ReplayMarketLoader, assert_replay_boundary
+
+    symbol = "TEST/USDT:USDT"
+    end = pd.Timestamp("2026-12-04T13:00:00Z")
+
+    def frame(periods, freq, end_time, step):
+        delta = pd.Timedelta(freq)
+        timestamps = pd.date_range(end=end_time - delta, periods=periods, freq=freq)
+        values = [100.0 + i * step for i in range(periods)]
+        return pd.DataFrame({
+            "timestamp": timestamps,
+            "open": values,
+            "high": [v + 2 for v in values],
+            "low": [v - 2 for v in values],
+            "close": [v + 1 for v in values],
+            "volume": [10.0] * periods,
+        })
+
+    candles = {
+        (symbol, "1h"): frame(120, "1h", end, 0.1),
+        (symbol, "4h"): frame(110, "4h", end.floor("4h"), 0.4),
+        (symbol, "15m"): frame(120, "15min", end, 0.02),
+        (symbol, "5m"): frame(120, "5min", end, 0.01),
+    }
+    store = HistoricalStore(candles=candles, funding={}, oi={}, end=end)
+    loader = ReplayMarketLoader(store)
+
+    for timeframe, getter in (
+        ("1h", loader.get_1h),
+        ("4h", loader.get_4h),
+        ("15m", loader.get_15m),
+        ("5m", loader.get_5m),
+    ):
+        result = getter(symbol, limit=100)
+        assert len(result) == 100
+        assert result.iloc[-1]["timestamp"] <= end
+        assert result.iloc[-1]["timestamp"] + replay.INTERVAL_DELTAS[timeframe] > end
+        assert len(Indicators.apply(result)) == 100
+
+    one_hour = loader.get_1h(symbol, limit=100)
+    assert one_hour.iloc[-1]["timestamp"] == end
+    assert one_hour.iloc[-1]["close"] == one_hour.iloc[-2]["close"]
+
+    four_hour = loader.get_4h(symbol, limit=100)
+    assert four_hour.iloc[-1]["timestamp"] == end.floor("4h")
+    assert four_hour.iloc[-1]["volume"] == 10.0
+    assert four_hour.iloc[-1]["open"] == candles[(symbol, "1h")].iloc[-1]["open"]
+
+    assert_replay_boundary(store)
+
+def test_long_break_even_stop_is_not_counted_as_initial_stop_loss():
+    import pandas as pd
+    from tools.historical_replay import historical_outcome
+
+    signal = {
+        "direction": "LONG", "entry": 100.0, "sl": 95.0,
+        "tp1": 105.0, "tp2": 110.0, "tp3": 115.0,
+        "_replay_time": "2026-12-01T00:00:00+00:00",
+    }
+    future = pd.DataFrame([
+        {"timestamp": pd.Timestamp("2026-12-01T00:05:00Z"), "low": 99.0, "high": 106.0},
+        {"timestamp": pd.Timestamp("2026-12-01T00:10:00Z"), "low": 100.0, "high": 102.0},
+    ])
+    result = historical_outcome(signal, future)
+    assert result["status"] == "BE_STOP_HIT"
+    assert result["milestones"] == ["TP1"]
+
+
+def test_long_initial_stop_remains_initial_stop_loss():
+    import pandas as pd
+    from tools.historical_replay import historical_outcome
+
+    signal = {
+        "direction": "LONG", "entry": 100.0, "sl": 95.0,
+        "tp1": 105.0, "tp2": 110.0, "tp3": 115.0,
+        "_replay_time": "2026-12-01T00:00:00+00:00",
+    }
+    future = pd.DataFrame([
+        {"timestamp": pd.Timestamp("2026-12-01T00:05:00Z"), "low": 94.0, "high": 101.0},
+    ])
+    result = historical_outcome(signal, future)
+    assert result["status"] == "SL_HIT"
+    assert result["milestones"] == []
+
+
+def test_short_break_even_stop_is_separated_from_initial_stop():
+    import pandas as pd
+    from tools.historical_replay import historical_outcome
+
+    signal = {
+        "direction": "SHORT", "entry": 100.0, "sl": 105.0,
+        "tp1": 95.0, "tp2": 90.0, "tp3": 85.0,
+        "_replay_time": "2026-12-01T00:00:00+00:00",
+    }
+    future = pd.DataFrame([
+        {"timestamp": pd.Timestamp("2026-12-01T00:05:00Z"), "low": 94.0, "high": 101.0},
+        {"timestamp": pd.Timestamp("2026-12-01T00:10:00Z"), "low": 98.0, "high": 100.0},
+    ])
+    result = historical_outcome(signal, future)
+    assert result["status"] == "BE_STOP_HIT"
+    assert result["milestones"] == ["TP1"]
+
+
+def test_summary_separates_tp3_initial_sl_and_break_even():
+    from tools.historical_replay import summarize
+
+    result = summarize([
+        {"outcome": "TP3_HIT", "rrce_status": "QUALIFIED", "milestones": ["TP1", "TP2"]},
+        {"outcome": "SL_HIT", "rrce_status": "NONQUALIFYING", "milestones": []},
+        {"outcome": "BE_STOP_HIT", "rrce_status": "NONQUALIFYING", "milestones": ["TP1"]},
+        {"outcome": "EXPIRED", "rrce_status": "QUALIFIED", "milestones": []},
+    ])
+    assert result["signals"] == 4
+    assert result["resolved"] == 3
+    assert result["tp3"] == 1
+    assert result["initial_sl"] == 1
+    assert result["breakeven_exit"] == 1
+    assert result["tp1_touched"] == 2
+    assert result["tp2_touched"] == 1
+    assert result["by_rrce_status"]["NONQUALIFYING"]["initial_sl"] == 1
+    assert result["by_rrce_status"]["NONQUALIFYING"]["breakeven_exit"] == 1
+
+
+
+
+def test_long_single_candle_tp3_records_all_milestones():
+    import pandas as pd
+    from tools.historical_replay import historical_outcome
+
+    signal = {
+        "direction": "LONG", "entry": 100.0, "sl": 95.0,
+        "tp1": 105.0, "tp2": 110.0, "tp3": 115.0,
+        "_replay_time": "2026-12-01T00:00:00+00:00",
+    }
+    future = pd.DataFrame([
+        {"timestamp": pd.Timestamp("2026-12-01T00:05:00Z"), "low": 101.0, "high": 116.0},
+    ])
+    result = historical_outcome(signal, future)
+    assert result["status"] == "TP3_HIT"
+    assert result["milestones"] == ["TP1", "TP2"]
+
+
+def test_long_tp3_after_tp1_records_tp2_milestone():
+    import pandas as pd
+    from tools.historical_replay import historical_outcome
+
+    signal = {
+        "direction": "LONG", "entry": 100.0, "sl": 95.0,
+        "tp1": 105.0, "tp2": 110.0, "tp3": 115.0,
+        "_replay_time": "2026-12-01T00:00:00+00:00",
+    }
+    future = pd.DataFrame([
+        {"timestamp": pd.Timestamp("2026-12-01T00:05:00Z"), "low": 101.0, "high": 106.0},
+        {"timestamp": pd.Timestamp("2026-12-01T00:10:00Z"), "low": 101.0, "high": 116.0},
+    ])
+    result = historical_outcome(signal, future)
+    assert result["status"] == "TP3_HIT"
+    assert result["milestones"] == ["TP1", "TP2"]
+
+
+def test_short_single_candle_tp3_records_all_milestones():
+    import pandas as pd
+    from tools.historical_replay import historical_outcome
+
+    signal = {
+        "direction": "SHORT", "entry": 100.0, "sl": 105.0,
+        "tp1": 95.0, "tp2": 90.0, "tp3": 85.0,
+        "_replay_time": "2026-12-01T00:00:00+00:00",
+    }
+    future = pd.DataFrame([
+        {"timestamp": pd.Timestamp("2026-12-01T00:05:00Z"), "low": 84.0, "high": 99.0},
+    ])
+    result = historical_outcome(signal, future)
+    assert result["status"] == "TP3_HIT"
+    assert result["milestones"] == ["TP1", "TP2"]
+
+
+def test_same_candle_initial_stop_and_tp_uses_conservative_stop_first():
+    import pandas as pd
+    from tools.historical_replay import historical_outcome
+
+    signal = {
+        "direction": "LONG", "entry": 100.0, "sl": 95.0,
+        "tp1": 105.0, "tp2": 110.0, "tp3": 115.0,
+        "_replay_time": "2026-12-01T00:00:00+00:00",
+    }
+    future = pd.DataFrame([
+        {"timestamp": pd.Timestamp("2026-12-01T00:05:00Z"), "low": 94.0, "high": 116.0},
+    ])
+    result = historical_outcome(signal, future)
+    assert result["status"] == "SL_HIT"
+    assert result["milestones"] == []
