@@ -258,3 +258,31 @@ def test_same_candle_initial_stop_and_tp_uses_conservative_stop_first():
     result = historical_outcome(signal, future)
     assert result["status"] == "SL_HIT"
     assert result["milestones"] == []
+
+
+def test_replay_cooldown_matches_production_symbol_level_window():
+    import pandas as pd
+    from tools.historical_replay import ReplayCooldown
+
+    cooldown = ReplayCooldown(4)
+    start = pd.Timestamp("2026-12-01T00:00:00Z")
+    assert cooldown.is_on_cooldown("ETH/USDT:USDT", start) is False
+    cooldown.set_cooldown("ETH/USDT:USDT", start)
+    assert cooldown.is_on_cooldown("ETH/USDT:USDT", start + pd.Timedelta(hours=3, minutes=59)) is True
+    assert cooldown.is_on_cooldown("ETH/USDT:USDT", start + pd.Timedelta(hours=4)) is False
+    assert cooldown.is_on_cooldown("SOL/USDT:USDT", start + pd.Timedelta(hours=1)) is False
+
+
+def test_replay_summary_reports_daily_signal_density():
+    from tools.historical_replay import summarize
+
+    rows = [
+        {"outcome": "SL_HIT", "rrce_status": "NONQUALIFYING", "milestones": [], "replay_time": "2026-12-01T00:00:00+00:00", "mtf_4h": "BULLISH"},
+        {"outcome": "TP3_HIT", "rrce_status": "NONQUALIFYING", "milestones": ["TP1", "TP2"], "replay_time": "2026-12-01T04:00:00+00:00", "mtf_4h": "BULLISH"},
+        {"outcome": "BE_STOP_HIT", "rrce_status": "NONQUALIFYING", "milestones": ["TP1"], "replay_time": "2026-12-02T00:00:00+00:00", "mtf_4h": "NEUTRAL"},
+    ]
+    result = summarize(rows)
+    assert result["daily_signal_counts"] == {"2026-12-01": 2, "2026-12-02": 1}
+    assert result["max_signals_per_day"] == 2
+    assert result["days_with_1_to_3_signals"] == 2
+    assert result["by_mtf"]["mtf_4h"]["BULLISH"]["tp3"] == 1
