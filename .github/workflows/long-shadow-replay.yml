@@ -37,7 +37,7 @@ jobs:
     env:
       PYTHONUNBUFFERED: "1"
       REPLAY_DIRECTION: "LONG"
-      BACKTEST_DAYS: ${{ inputs.days || '7' }}
+      BACKTEST_DAYS: ${{ inputs.days || '30' }}
     steps:
       - name: Checkout selected branch
         uses: actions/checkout@v4
@@ -65,7 +65,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: long-shadow-replay-${{ inputs.days || '7' }}d
+          name: long-shadow-replay-${{ inputs.days || '30' }}d
           path: |
             backtest_results.json
             long_shadow_replay.log
