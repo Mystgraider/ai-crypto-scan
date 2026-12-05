@@ -1,5 +1,49 @@
 from tools.historical_replay import replay_candidate_directions
 
+from tools.historical_replay import parse_signal_telemetry
+
+
+def test_replay_captures_full_indicator_and_mtf_telemetry_from_alert():
+    message = (
+        "📊 <i>ADX:24.5 | RSI:56.2 | StochK:63.7 | Vol:1.4x (NORMAL)</i>\\n"
+        "📈 <i>MACD hist:-0.00231 | BB%B:0.684</i>\\n"
+        "🟡 MTF: <i>BULLISH 4H / NEUTRAL 15M (CONFIRMED)</i>\\n"
+    )
+    result = parse_signal_telemetry(message)
+    assert result == {
+        "stoch_k": 63.7,
+        "macd_hist": -0.00231,
+        "bb_pct_b": 0.684,
+        "mtf_4h": "BULLISH",
+        "mtf_15m": "NEUTRAL",
+        "mtf_status": "CONFIRMED",
+    }
+
+
+def test_replay_telemetry_parser_fails_closed_when_field_missing():
+    import pytest
+
+    message = (
+        "📊 <i>ADX:24.5 | RSI:56.2 | StochK:63.7 | Vol:1.4x (NORMAL)</i>\\n"
+        "📈 <i>MACD hist:-0.00231</i>\\n"
+        "🟡 MTF: <i>BULLISH 4H / NEUTRAL 15M (CONFIRMED)</i>\\n"
+    )
+    with pytest.raises(ValueError, match="replay_alert_missing_bb_pct_b"):
+        parse_signal_telemetry(message)
+
+
+def test_replay_telemetry_parser_supports_degraded_mtf_markers():
+    message = (
+        "📊 <i>ADX:35 | RSI:51 | StochK:48 | Vol:0.9x (NORMAL)</i>\\n"
+        "📈 <i>MACD hist:0 | BB%B:0.5</i>\\n"
+        "⬜ MTF: <i>PROXY 4H / UNKNOWN 15M (ALLOWED)</i>\\n"
+    )
+    result = parse_signal_telemetry(message)
+    assert result["mtf_4h"] == "PROXY"
+    assert result["mtf_15m"] == "UNKNOWN"
+    assert result["mtf_status"] == "ALLOWED"
+
+
 
 def test_long_replay_bypasses_production_direction_policy():
     def production_policy(*args, **kwargs):
