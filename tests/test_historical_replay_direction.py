@@ -115,3 +115,76 @@ def test_replay_loader_appends_causal_forming_candles(monkeypatch):
     assert four_hour.iloc[-1]["open"] == candles[(symbol, "1h")].iloc[-1]["open"]
 
     assert_replay_boundary(store)
+
+def test_long_break_even_stop_is_not_counted_as_initial_stop_loss():
+    import pandas as pd
+    from tools.historical_replay import historical_outcome
+
+    signal = {
+        "direction": "LONG", "entry": 100.0, "sl": 95.0,
+        "tp1": 105.0, "tp2": 110.0, "tp3": 115.0,
+        "_replay_time": "2026-12-01T00:00:00+00:00",
+    }
+    future = pd.DataFrame([
+        {"timestamp": pd.Timestamp("2026-12-01T00:05:00Z"), "low": 99.0, "high": 106.0},
+        {"timestamp": pd.Timestamp("2026-12-01T00:10:00Z"), "low": 100.0, "high": 102.0},
+    ])
+    result = historical_outcome(signal, future)
+    assert result["status"] == "BE_STOP_HIT"
+    assert result["milestones"] == ["TP1"]
+
+
+def test_long_initial_stop_remains_initial_stop_loss():
+    import pandas as pd
+    from tools.historical_replay import historical_outcome
+
+    signal = {
+        "direction": "LONG", "entry": 100.0, "sl": 95.0,
+        "tp1": 105.0, "tp2": 110.0, "tp3": 115.0,
+        "_replay_time": "2026-12-01T00:00:00+00:00",
+    }
+    future = pd.DataFrame([
+        {"timestamp": pd.Timestamp("2026-12-01T00:05:00Z"), "low": 94.0, "high": 101.0},
+    ])
+    result = historical_outcome(signal, future)
+    assert result["status"] == "SL_HIT"
+    assert result["milestones"] == []
+
+
+def test_short_break_even_stop_is_separated_from_initial_stop():
+    import pandas as pd
+    from tools.historical_replay import historical_outcome
+
+    signal = {
+        "direction": "SHORT", "entry": 100.0, "sl": 105.0,
+        "tp1": 95.0, "tp2": 90.0, "tp3": 85.0,
+        "_replay_time": "2026-12-01T00:00:00+00:00",
+    }
+    future = pd.DataFrame([
+        {"timestamp": pd.Timestamp("2026-12-01T00:05:00Z"), "low": 94.0, "high": 101.0},
+        {"timestamp": pd.Timestamp("2026-12-01T00:10:00Z"), "low": 98.0, "high": 100.0},
+    ])
+    result = historical_outcome(signal, future)
+    assert result["status"] == "BE_STOP_HIT"
+    assert result["milestones"] == ["TP1"]
+
+
+def test_summary_separates_tp3_initial_sl_and_break_even():
+    from tools.historical_replay import summarize
+
+    result = summarize([
+        {"outcome": "TP3_HIT", "rrce_status": "QUALIFIED", "milestones": ["TP1", "TP2"]},
+        {"outcome": "SL_HIT", "rrce_status": "NONQUALIFYING", "milestones": []},
+        {"outcome": "BE_STOP_HIT", "rrce_status": "NONQUALIFYING", "milestones": ["TP1"]},
+        {"outcome": "EXPIRED", "rrce_status": "QUALIFIED", "milestones": []},
+    ])
+    assert result["signals"] == 4
+    assert result["resolved"] == 3
+    assert result["tp3"] == 1
+    assert result["initial_sl"] == 1
+    assert result["breakeven_exit"] == 1
+    assert result["tp1_touched"] == 2
+    assert result["tp2_touched"] == 1
+    assert result["by_rrce_status"]["NONQUALIFYING"]["initial_sl"] == 1
+    assert result["by_rrce_status"]["NONQUALIFYING"]["breakeven_exit"] == 1
+
