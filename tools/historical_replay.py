@@ -89,9 +89,9 @@ def parse_signal_telemetry(message: str) -> dict:
     without changing production scanner or SHORT strategy code.
     """
     patterns = {
-        "stoch_k": r"StochK:([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))",
-        "macd_hist": r"MACD hist:([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))",
-        "bb_pct_b": r"BB%B:([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))",
+        "stoch_k": r"StochK:([-+]?(?:\d+(?:\.\d*)?|\.\d+))",
+        "macd_hist": r"MACD hist:([-+]?(?:\d+(?:\.\d*)?|\.\d+))",
+        "bb_pct_b": r"BB%B:([-+]?(?:\d+(?:\.\d*)?|\.\d+))",
     }
     values = {}
     for field, pattern in patterns.items():
@@ -101,7 +101,7 @@ def parse_signal_telemetry(message: str) -> dict:
         values[field] = float(match.group(1))
 
     mtf = re.search(
-        r"MTF:\\s*<i>([A-Z_]+)\\s+4H\\s*/\\s*([A-Z_]+)\\s+15M\\s*\\(([A-Z_]+)\\)</i>",
+        r"MTF:\s*<i>([A-Z_]+)\s+4H\s*/\s*([A-Z_]+)\s+15M\s*\(([A-Z_]+)\)</i>",
         str(message),
     )
     if not mtf:
