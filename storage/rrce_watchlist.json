@@ -1,14 +1,1 @@
-{
-  "MAGIC/USDT:USDT|SHORT": {
-    "direction": "SHORT",
-    "first_seen": "2026-12-06T00:00:03.274691+00:00",
-    "last_seen": "2026-12-06T00:00:03.274691+00:00",
-    "observations": 1,
-    "pool_level": 0.06537,
-    "range_high": 0.07081,
-    "range_low": 0.06286,
-    "regime": "BEAR_CAUTION",
-    "sweep_extreme": 0.06601,
-    "symbol": "MAGIC/USDT:USDT"
-  }
-}
+{}
