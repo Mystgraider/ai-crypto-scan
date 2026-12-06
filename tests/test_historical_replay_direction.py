@@ -68,12 +68,35 @@ def test_replay_window_rejects_invalid_ranges():
         calculate_replay_window("2026-12-06T00:00:00Z", 30, -1)
 
 
-def test_long_replay_bypasses_production_direction_policy():
+def test_long_replay_baseline_bypasses_production_direction_policy(monkeypatch):
+    import tools.historical_replay as replay
+
+    monkeypatch.setattr(replay, "LONG_RESEARCH_PROFILE", "baseline")
+
     def production_policy(*args, **kwargs):
         return ["SHORT"]
 
     assert replay_candidate_directions(
         production_policy, "LONG", "SHORT", True
+    ) == ["LONG"]
+
+
+def test_long_strict_confirmation_replay_respects_long_trend_gate(monkeypatch):
+    import tools.historical_replay as replay
+
+    monkeypatch.setattr(replay, "LONG_RESEARCH_PROFILE", "strict_confirmation")
+
+    def production_policy(*args, **kwargs):
+        return ["LONG"]
+
+    assert replay_candidate_directions(
+        production_policy, "LONG", "SHORT", True
+    ) == []
+    assert replay_candidate_directions(
+        production_policy, "LONG", "LONG", True
+    ) == ["LONG"]
+    assert replay_candidate_directions(
+        production_policy, "LONG", "SHORT", False
     ) == ["LONG"]
 
 
