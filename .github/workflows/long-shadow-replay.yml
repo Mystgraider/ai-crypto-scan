@@ -6,63 +6,96 @@ on:
       - main
     paths:
       - ".github/workflows/long-shadow-replay.yml"
+  pull_request:
+    paths:
+      - ".github/workflows/long-shadow-replay.yml"
+      - "tools/historical_replay.py"
+      - "tools/merge_replay_chunks.py"
+      - "tests/test_historical_replay_direction.py"
   workflow_dispatch:
-    inputs:
-      days:
-        description: "Historical replay window"
-        required: true
-        default: "7"
-        type: choice
-        options:
-          - "7"
-          - "14"
-          - "30"
 
 permissions:
   contents: read
 
 concurrency:
   group: long-shadow-replay
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   replay:
+    name: LONG replay (${{ matrix.chunk }})
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - chunk: recent
+            end_offset_days: 0
+          - chunk: older
+            end_offset_days: 30
     env:
       PYTHONUNBUFFERED: "1"
       REPLAY_DIRECTION: "LONG"
-      BACKTEST_DAYS: ${{ inputs.days || '7' }}
+      BACKTEST_DAYS: "30"
+      BACKTEST_END_OFFSET_DAYS: ${{ matrix.end_offset_days }}
     steps:
       - name: Checkout selected branch
         uses: actions/checkout@v4
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: "pip"
-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-
       - name: Verify LONG replay isolation
         run: python -m pytest -q tests/test_historical_replay_direction.py
-
-      - name: Run isolated LONG historical replay
+      - name: Run isolated 30-day LONG chunk
         run: |
           set -o pipefail
           python tools/historical_replay.py 2>&1 | tee long_shadow_replay.log
-
-      - name: Upload LONG replay results
+      - name: Upload LONG replay chunk
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: long-shadow-replay-${{ inputs.days || '7' }}d
+          name: long-shadow-replay-${{ matrix.chunk }}-30d
           path: |
             backtest_results.json
             long_shadow_replay.log
           if-no-files-found: warn
+          retention-days: 30
+
+  aggregate:
+    name: Aggregate 60-day LONG holdout
+    runs-on: ubuntu-latest
+    needs: replay
+    timeout-minutes: 30
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Download both replay chunks
+        uses: actions/download-artifact@v4
+        with:
+          pattern: long-shadow-replay-*-30d
+          path: chunks
+      - name: Validate and merge 60-day results
+        run: python tools/merge_replay_chunks.py --input-dir chunks --output backtest_results_60d.json
+      - name: Upload combined 60-day results
+        uses: actions/upload-artifact@v4
+        with:
+          name: long-shadow-replay-60d-combined
+          path: backtest_results_60d.json
           retention-days: 30

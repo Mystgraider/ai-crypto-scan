@@ -27,6 +27,7 @@ import csv
 import json
 import math
 import os
+import re
 import time
 import urllib.parse
 import urllib.request
@@ -58,13 +59,22 @@ DATA_SYMBOLS = list(dict.fromkeys(SYMBOLS + ["BTC/USDT:USDT"]))
 
 INTERVALS = {"1h": "1h", "4h": "4h", "15m": "15m", "5m": "5m"}
 INTERVAL_DELTAS = {"1h": pd.Timedelta(hours=1), "4h": pd.Timedelta(hours=4), "15m": pd.Timedelta(minutes=15), "5m": pd.Timedelta(minutes=5)}
-DAYS = int(os.getenv("BACKTEST_DAYS", "7"))
+DAYS = int(os.getenv("BACKTEST_DAYS", "30"))
+BACKTEST_END_OFFSET_DAYS = int(os.getenv("BACKTEST_END_OFFSET_DAYS", "0"))
 REPLAY_DIRECTION = os.getenv("REPLAY_DIRECTION", "LONG").strip().upper()
 if REPLAY_DIRECTION not in {"LONG", "SHORT", "BOTH"}:
     raise ValueError("REPLAY_DIRECTION must be LONG, SHORT, or BOTH")
-WARMUP_HOURS = 120
+WARMUP_HOURS = 480 if REPLAY_DIRECTION == "LONG" else 120
 BINANCE = "https://fapi.binance.com/fapi/v1"
 BINANCE_DATA = "https://fapi.binance.com/futures/data"
+
+
+def calculate_replay_window(now, days: int, end_offset_days: int = 0):
+    if days <= 0 or end_offset_days < 0:
+        raise ValueError("invalid_replay_window")
+    end = pd.Timestamp(now).floor("h") - pd.Timedelta(hours=1, days=end_offset_days)
+    start = end - pd.Timedelta(days=days)
+    return start, end
 
 
 def replay_candidate_directions(policy, replay_direction: str, trend_direction: str, require_trend_gate: bool):
@@ -77,6 +87,57 @@ def replay_candidate_directions(policy, replay_direction: str, trend_direction: 
     if mode == "BOTH":
         return policy(trend_direction, require_trend_gate)
     raise ValueError("replay_direction must be LONG, SHORT, or BOTH")
+
+
+def parse_signal_telemetry(message: str) -> dict:
+    """Extract indicator/MTF diagnostics from the scanner's emitted alert.
+
+    scanner_v5 computes these values on each candidate, but its save_signal()
+    call intentionally persists only a subset. The replay intercepts the alert
+    immediately before save_signal() to retain the full diagnostic payload
+    without changing production scanner or SHORT strategy code.
+    """
+    patterns = {
+        "stoch_k": r"StochK:([-+]?(?:\d+(?:\.\d*)?|\.\d+))",
+        "macd_hist": r"MACD hist:([-+]?(?:\d+(?:\.\d*)?|\.\d+))",
+        "bb_pct_b": r"BB%B:([-+]?(?:\d+(?:\.\d*)?|\.\d+))",
+    }
+    values = {}
+    for field, pattern in patterns.items():
+        match = re.search(pattern, str(message))
+        if not match:
+            raise ValueError(f"replay_alert_missing_{field}")
+        values[field] = float(match.group(1))
+
+    mtf = re.search(
+        r"MTF:\s*<i>([A-Z_]+)\s+4H\s*/\s*([A-Z_]+)\s+15M\s*\(([A-Z_]+)\)</i>",
+        str(message),
+    )
+    if not mtf:
+        raise ValueError("replay_alert_missing_mtf_directions")
+    values["mtf_4h"] = mtf.group(1)
+    values["mtf_15m"] = mtf.group(2)
+    values["mtf_status"] = mtf.group(3)
+    return values
+
+
+class ReplayCooldown:
+    """In-memory replay of the production symbol-level cooldown contract."""
+
+    def __init__(self, hours: float):
+        if hours < 0:
+            raise ValueError("cooldown_hours_must_be_nonnegative")
+        self.hours = float(hours)
+        self.last_signal_at = {}
+
+    def is_on_cooldown(self, symbol: str, now) -> bool:
+        last = self.last_signal_at.get(symbol)
+        if last is None:
+            return False
+        return pd.Timestamp(now) - last < pd.Timedelta(hours=self.hours)
+
+    def set_cooldown(self, symbol: str, now) -> None:
+        self.last_signal_at[symbol] = pd.Timestamp(now)
 
 
 def symbol_to_binance(symbol: str) -> str:
@@ -310,11 +371,59 @@ class ReplayMarketLoader:
         self.exchange = ReplayExchange(store)
 
     def _frame(self, symbol: str, timeframe: str, limit: int | None):
-        df = self.store.candles[(symbol, timeframe)]
-        df = df[df["timestamp"] + INTERVAL_DELTAS[timeframe] <= self.store.end]
+        source = self.store.candles[(symbol, timeframe)]
+        completed = source[
+            source["timestamp"] + INTERVAL_DELTAS[timeframe] <= self.store.end
+        ].copy()
+        if completed.empty:
+            raise RuntimeError(f"no_completed_{timeframe}_candles:{symbol}")
+
+        last_completed_close = float(completed.iloc[-1]["close"])
+        live_timestamp = self.store.end
+        live_open = last_completed_close
+        live_high = last_completed_close
+        live_low = last_completed_close
+        live_close = last_completed_close
+        live_volume = 0.0
+
+        if timeframe == "4h":
+            live_timestamp = self.store.end.floor("4h")
+            partial_1h = self.store.candles[(symbol, "1h")]
+            partial_1h = partial_1h[
+                (partial_1h["timestamp"] >= live_timestamp)
+                & (
+                    partial_1h["timestamp"] + INTERVAL_DELTAS["1h"]
+                    <= self.store.end
+                )
+            ]
+            if not partial_1h.empty:
+                live_open = float(partial_1h.iloc[0]["open"])
+                live_high = float(partial_1h["high"].max())
+                live_low = float(partial_1h["low"].min())
+                live_close = float(partial_1h.iloc[-1]["close"])
+                live_volume = float(partial_1h["volume"].sum())
+            elif self.store.end != live_timestamp:
+                raise RuntimeError(
+                    f"missing_partial_1h_data_for_4h_candle:{symbol}:{self.store.end}"
+                )
+
+        live = pd.DataFrame(
+            [{
+                "timestamp": live_timestamp,
+                "open": live_open,
+                "high": live_high,
+                "low": live_low,
+                "close": live_close,
+                "volume": live_volume,
+            }],
+            columns=["timestamp", "open", "high", "low", "close", "volume"],
+        )
+
+        # Exchange OHLCV limits include the currently-forming candle. Keep
+        # limit-1 completed candles and append exactly one causal live row.
         if limit is not None:
-            df = df.tail(int(limit))
-        return df.copy(deep=True).reset_index(drop=True)
+            completed = completed.tail(max(0, int(limit) - 1))
+        return pd.concat([completed, live], ignore_index=True).reset_index(drop=True)
 
     def get_ohlcv(self, symbol: str, timeframe: str = None, limit: int = None):
         return self._frame(symbol, timeframe or "1h", limit)
@@ -398,11 +507,15 @@ def historical_outcome(signal: dict, future_5m: pd.DataFrame, expiry_hours: int 
 
         if direction == "LONG":
             if low <= current_sl:
-                return {"status": "SL_HIT", "event_time": candle["timestamp"].isoformat(), "milestones": milestones}
+                stop_status = "BE_STOP_HIT" if milestones and current_sl == entry else "SL_HIT"
+                return {"status": stop_status, "event_time": candle["timestamp"].isoformat(), "milestones": milestones}
             if status == "OPEN":
                 if high >= tp3:
+                    milestones.extend(level for level, target in (("TP1", tp1), ("TP2", tp2)) if high >= target and level not in milestones)
                     return {"status": "TP3_HIT", "event_time": candle["timestamp"].isoformat(), "milestones": milestones}
                 if high >= tp2:
+                    if "TP1" not in milestones:
+                        milestones.append("TP1")
                     status = "OPEN_TP2"
                     current_sl = entry
                     milestones.append("TP2")
@@ -414,6 +527,8 @@ def historical_outcome(signal: dict, future_5m: pd.DataFrame, expiry_hours: int 
                     continue
             elif status == "OPEN_TP1":
                 if high >= tp3:
+                    if "TP2" not in milestones:
+                        milestones.append("TP2")
                     return {"status": "TP3_HIT", "event_time": candle["timestamp"].isoformat(), "milestones": milestones}
                 if high >= tp2:
                     status = "OPEN_TP2"
@@ -422,11 +537,15 @@ def historical_outcome(signal: dict, future_5m: pd.DataFrame, expiry_hours: int 
                 return {"status": "TP3_HIT", "event_time": candle["timestamp"].isoformat(), "milestones": milestones}
         else:
             if high >= current_sl:
-                return {"status": "SL_HIT", "event_time": candle["timestamp"].isoformat(), "milestones": milestones}
+                stop_status = "BE_STOP_HIT" if milestones and current_sl == entry else "SL_HIT"
+                return {"status": stop_status, "event_time": candle["timestamp"].isoformat(), "milestones": milestones}
             if status == "OPEN":
                 if low <= tp3:
+                    milestones.extend(level for level, target in (("TP1", tp1), ("TP2", tp2)) if low <= target and level not in milestones)
                     return {"status": "TP3_HIT", "event_time": candle["timestamp"].isoformat(), "milestones": milestones}
                 if low <= tp2:
+                    if "TP1" not in milestones:
+                        milestones.append("TP1")
                     status = "OPEN_TP2"
                     current_sl = entry
                     milestones.append("TP2")
@@ -438,6 +557,8 @@ def historical_outcome(signal: dict, future_5m: pd.DataFrame, expiry_hours: int 
                     continue
             elif status == "OPEN_TP1":
                 if low <= tp3:
+                    if "TP2" not in milestones:
+                        milestones.append("TP2")
                     return {"status": "TP3_HIT", "event_time": candle["timestamp"].isoformat(), "milestones": milestones}
                 if low <= tp2:
                     status = "OPEN_TP2"
@@ -469,27 +590,69 @@ def load_store(start: pd.Timestamp, end: pd.Timestamp) -> HistoricalStore:
 
 
 def summarize(rows: list[dict]) -> dict:
-    resolved = [r for r in rows if r["outcome"] in {"TP1_HIT", "TP2_HIT", "TP3_HIT", "SL_HIT"}]
-    tp = [r for r in resolved if r["outcome"].startswith("TP")]
-    sl = [r for r in resolved if r["outcome"] == "SL_HIT"]
+    terminal = [r for r in rows if r["outcome"] in {"TP3_HIT", "SL_HIT", "BE_STOP_HIT"}]
+    tp3 = [r for r in terminal if r["outcome"] == "TP3_HIT"]
+    initial_sl = [r for r in terminal if r["outcome"] == "SL_HIT"]
+    breakeven = [r for r in terminal if r["outcome"] == "BE_STOP_HIT"]
+    tp1_touched = [r for r in rows if "TP1" in r.get("milestones", [])]
+    tp2_touched = [r for r in rows if "TP2" in r.get("milestones", [])]
+    daily_counts = {}
+    for row in rows:
+        replay_time = row.get("replay_time")
+        if replay_time:
+            day = pd.Timestamp(replay_time).date().isoformat()
+            daily_counts[day] = daily_counts.get(day, 0) + 1
+
+    by_mtf = {}
+    for field in ("mtf_4h", "mtf_15m", "mtf_status"):
+        buckets = {}
+        for row in rows:
+            label = str(row.get(field) or "UNKNOWN")
+            item = buckets.setdefault(label, {"signals": 0, "tp3": 0, "initial_sl": 0, "breakeven_exit": 0})
+            item["signals"] += 1
+            item["tp3"] += int(row["outcome"] == "TP3_HIT")
+            item["initial_sl"] += int(row["outcome"] == "SL_HIT")
+            item["breakeven_exit"] += int(row["outcome"] == "BE_STOP_HIT")
+        by_mtf[field] = buckets
+
     by_rrce = {}
     for r in rows:
         bucket = r["rrce_status"]
-        by_rrce.setdefault(bucket, {"signals": 0, "tp": 0, "sl": 0, "resolved": 0})
-        by_rrce[bucket]["signals"] += 1
-        if r["outcome"] in {"TP1_HIT", "TP2_HIT", "TP3_HIT"}:
-            by_rrce[bucket]["tp"] += 1
-            by_rrce[bucket]["resolved"] += 1
+        by_rrce.setdefault(bucket, {
+            "signals": 0, "tp3": 0, "initial_sl": 0, "breakeven_exit": 0,
+            "tp1_touched": 0, "tp2_touched": 0, "resolved": 0,
+        })
+        item = by_rrce[bucket]
+        item["signals"] += 1
+        item["tp1_touched"] += int("TP1" in r.get("milestones", []))
+        item["tp2_touched"] += int("TP2" in r.get("milestones", []))
+        if r["outcome"] == "TP3_HIT":
+            item["tp3"] += 1
+            item["resolved"] += 1
         elif r["outcome"] == "SL_HIT":
-            by_rrce[bucket]["sl"] += 1
-            by_rrce[bucket]["resolved"] += 1
+            item["initial_sl"] += 1
+            item["resolved"] += 1
+        elif r["outcome"] == "BE_STOP_HIT":
+            item["breakeven_exit"] += 1
+            item["resolved"] += 1
 
     return {
         "signals": len(rows),
-        "resolved": len(resolved),
-        "tp": len(tp),
-        "sl": len(sl),
-        "tp_vs_sl_pct": round(100 * len(tp) / (len(tp) + len(sl)), 2) if tp or sl else None,
+        "resolved": len(terminal),
+        "tp3": len(tp3),
+        "initial_sl": len(initial_sl),
+        "breakeven_exit": len(breakeven),
+        "tp1_touched": len(tp1_touched),
+        "tp2_touched": len(tp2_touched),
+        "tp3_vs_initial_sl_pct": round(100 * len(tp3) / (len(tp3) + len(initial_sl)), 2) if tp3 or initial_sl else None,
+        "daily_signal_counts": daily_counts,
+        "calendar_days": DAYS,
+        "active_days": len(daily_counts),
+        "average_signals_per_calendar_day": round(len(rows) / DAYS, 2) if DAYS else None,
+        "max_signals_per_day": max(daily_counts.values(), default=0),
+        "days_with_1_to_3_signals": sum(1 for count in daily_counts.values() if 1 <= count <= 3),
+        "days_with_zero_signals": max(0, DAYS - len(daily_counts)),
+        "by_mtf": by_mtf,
         "by_rrce_status": by_rrce,
     }
 
@@ -498,17 +661,19 @@ def run():
     import scanner_v5 as scanner
 
     now = pd.Timestamp.now(tz="UTC")
-    end = now.floor("h") - pd.Timedelta(hours=1)
-    start = end - pd.Timedelta(days=DAYS)
+    start, end = calculate_replay_window(now, DAYS, BACKTEST_END_OFFSET_DAYS)
 
-    print(f"Historical replay: {start} -> {end}")
+    print(f"Historical replay: {start} -> {end} (days={DAYS}, end_offset_days={BACKTEST_END_OFFSET_DAYS})")
     store = load_store(start, end)
 
     # Use timestamps for completed 1H candles only. The first 120 hours are
     # reserved for indicator warmup, so no early NaNs are treated as strategy
     # failures.
     timeline = store.candles[(SYMBOLS[0], "1h")]
-    timeline = timeline[(timeline["timestamp"] + INTERVAL_DELTAS["1h"] >= start) & (timeline["timestamp"] + INTERVAL_DELTAS["1h"] <= end)]
+    cooldown_hours = float(scanner.CONFIG.get("signal_cooldown_hours", 4))
+    replay_start_with_preroll = start - pd.Timedelta(hours=cooldown_hours)
+    replay_times = timeline["timestamp"] + INTERVAL_DELTAS["1h"]
+    timeline = timeline[(replay_times > replay_start_with_preroll) & (replay_times <= end)]
     if timeline.empty:
         raise RuntimeError("empty_replay_timeline")
 
@@ -543,9 +708,17 @@ def run():
             return None
 
     try:
-        scanner.is_on_cooldown = lambda symbol: False
-        scanner.set_cooldown = lambda symbol: None
-        scanner.send_telegram_alert = lambda message: None
+        replay_cooldown = ReplayCooldown(float(scanner.CONFIG.get("signal_cooldown_hours", 4)))
+        replay_clock = {"now": None}
+        scanner.is_on_cooldown = lambda symbol: replay_cooldown.is_on_cooldown(symbol, replay_clock["now"])
+        scanner.set_cooldown = lambda symbol: replay_cooldown.set_cooldown(symbol, replay_clock["now"])
+        pending_alert_telemetry = {}
+
+        def capture_alert(message):
+            pending_alert_telemetry.clear()
+            pending_alert_telemetry.update(parse_signal_telemetry(message))
+
+        scanner.send_telegram_alert = capture_alert
         scanner.circuit_check = lambda: {
             "is_tripped": False,
             "losses_today": 0,
@@ -565,6 +738,7 @@ def run():
 
         for i, row in enumerate(timeline.itertuples(index=False), start=1):
             replay_time = pd.Timestamp(row.timestamp) + INTERVAL_DELTAS["1h"]
+            replay_clock["now"] = replay_time
             store.end = replay_time
             assert_replay_boundary(store)
 
@@ -572,6 +746,13 @@ def run():
             scanner.TopSymbolsLoader = lambda: ReplayTopSymbols(SYMBOLS)
 
             def capture(**sig):
+                if replay_time <= start:
+                    pending_alert_telemetry.clear()
+                    return
+                if not pending_alert_telemetry:
+                    raise RuntimeError("replay_signal_missing_preceding_alert_telemetry")
+                sig.update(pending_alert_telemetry)
+                pending_alert_telemetry.clear()
                 sig["_replay_time"] = replay_time.isoformat()
                 captured.append(sig)
 
@@ -601,6 +782,18 @@ def run():
                 "rrce_failed_stage": sig.get("rrce_failed_stage", ""),
                 "rrce_choch_confirmed": bool(sig.get("rrce_choch_confirmed")),
                 "rrce_risk_contract": sig.get("rrce_risk_contract", "ATR_FALLBACK"),
+                "mtf_status": sig.get("mtf_status", "UNKNOWN"),
+                "mtf_4h": sig.get("mtf_4h", "UNKNOWN"),
+                "mtf_15m": sig.get("mtf_15m", "UNKNOWN"),
+                "rsi": sig.get("rsi"),
+                "adx": sig.get("adx"),
+                "rel_volume": sig.get("rel_volume"),
+                "macd_hist": sig.get("macd_hist"),
+                "stoch_k": sig.get("stoch_k"),
+                "bb_pct_b": sig.get("bb_pct_b"),
+                "btc_regime": sig.get("btc_regime"),
+                "oi_signal": sig.get("oi_signal"),
+                "funding_pct": sig.get("funding_pct"),
                 "entry": sig.get("entry"),
                 "sl": sig.get("sl"),
                 "tp1": sig.get("tp1"),
@@ -618,11 +811,17 @@ def run():
             "start": start.isoformat(),
             "end": end.isoformat(),
             "days": DAYS,
+            "end_offset_days": BACKTEST_END_OFFSET_DAYS,
+            "chunk_start_exclusive": True,
+            "cooldown_preroll_hours": cooldown_hours,
             "symbols": SYMBOLS,
             "replay_direction": REPLAY_DIRECTION,
             "timeframes": list(INTERVALS),
             "lookahead_policy": "future candles begin strictly after replay timestamp",
             "same_candle_conflict_policy": "SL first, matching SignalTracker",
+            "signal_cooldown_hours": float(scanner.CONFIG.get("signal_cooldown_hours", 4)),
+            "cooldown_simulation": "production symbol-level cooldown replayed in memory",
+            "signal_telemetry_source": "scanner alert payload captured before save_signal; no production scanner changes",
             "production_code_modified": False,
             "harness_mode": "scanner_v5.main historical injection",
         },
