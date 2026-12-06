@@ -3,9 +3,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import pandas as pd
+
+# Running `python tools/merge_replay_chunks.py` puts tools/ on sys.path,
+# not the repository root. Add the root explicitly so package imports work
+# both from the repository root and when invoked by an absolute script path.
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
 
 from tools import historical_replay as replay
 
