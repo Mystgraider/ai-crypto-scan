@@ -59,13 +59,22 @@ DATA_SYMBOLS = list(dict.fromkeys(SYMBOLS + ["BTC/USDT:USDT"]))
 
 INTERVALS = {"1h": "1h", "4h": "4h", "15m": "15m", "5m": "5m"}
 INTERVAL_DELTAS = {"1h": pd.Timedelta(hours=1), "4h": pd.Timedelta(hours=4), "15m": pd.Timedelta(minutes=15), "5m": pd.Timedelta(minutes=5)}
-DAYS = int(os.getenv("BACKTEST_DAYS", "7"))
+DAYS = int(os.getenv("BACKTEST_DAYS", "30"))
+BACKTEST_END_OFFSET_DAYS = int(os.getenv("BACKTEST_END_OFFSET_DAYS", "0"))
 REPLAY_DIRECTION = os.getenv("REPLAY_DIRECTION", "LONG").strip().upper()
 if REPLAY_DIRECTION not in {"LONG", "SHORT", "BOTH"}:
     raise ValueError("REPLAY_DIRECTION must be LONG, SHORT, or BOTH")
 WARMUP_HOURS = 480 if REPLAY_DIRECTION == "LONG" else 120
 BINANCE = "https://fapi.binance.com/fapi/v1"
 BINANCE_DATA = "https://fapi.binance.com/futures/data"
+
+
+def calculate_replay_window(now, days: int, end_offset_days: int = 0):
+    if days <= 0 or end_offset_days < 0:
+        raise ValueError("invalid_replay_window")
+    end = pd.Timestamp(now).floor("h") - pd.Timedelta(hours=1, days=end_offset_days)
+    start = end - pd.Timedelta(days=days)
+    return start, end
 
 
 def replay_candidate_directions(policy, replay_direction: str, trend_direction: str, require_trend_gate: bool):
@@ -652,17 +661,19 @@ def run():
     import scanner_v5 as scanner
 
     now = pd.Timestamp.now(tz="UTC")
-    end = now.floor("h") - pd.Timedelta(hours=1)
-    start = end - pd.Timedelta(days=DAYS)
+    start, end = calculate_replay_window(now, DAYS, BACKTEST_END_OFFSET_DAYS)
 
-    print(f"Historical replay: {start} -> {end}")
+    print(f"Historical replay: {start} -> {end} (days={DAYS}, end_offset_days={BACKTEST_END_OFFSET_DAYS})")
     store = load_store(start, end)
 
     # Use timestamps for completed 1H candles only. The first 120 hours are
     # reserved for indicator warmup, so no early NaNs are treated as strategy
     # failures.
     timeline = store.candles[(SYMBOLS[0], "1h")]
-    timeline = timeline[(timeline["timestamp"] + INTERVAL_DELTAS["1h"] >= start) & (timeline["timestamp"] + INTERVAL_DELTAS["1h"] <= end)]
+    cooldown_hours = float(scanner.CONFIG.get("signal_cooldown_hours", 4))
+    replay_start_with_preroll = start - pd.Timedelta(hours=cooldown_hours)
+    replay_times = timeline["timestamp"] + INTERVAL_DELTAS["1h"]
+    timeline = timeline[(replay_times > replay_start_with_preroll) & (replay_times <= end)]
     if timeline.empty:
         raise RuntimeError("empty_replay_timeline")
 
@@ -735,6 +746,9 @@ def run():
             scanner.TopSymbolsLoader = lambda: ReplayTopSymbols(SYMBOLS)
 
             def capture(**sig):
+                if replay_time <= start:
+                    pending_alert_telemetry.clear()
+                    return
                 if not pending_alert_telemetry:
                     raise RuntimeError("replay_signal_missing_preceding_alert_telemetry")
                 sig.update(pending_alert_telemetry)
@@ -797,6 +811,9 @@ def run():
             "start": start.isoformat(),
             "end": end.isoformat(),
             "days": DAYS,
+            "end_offset_days": BACKTEST_END_OFFSET_DAYS,
+            "chunk_start_exclusive": True,
+            "cooldown_preroll_hours": cooldown_hours,
             "symbols": SYMBOLS,
             "replay_direction": REPLAY_DIRECTION,
             "timeframes": list(INTERVALS),
