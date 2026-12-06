@@ -395,3 +395,81 @@ def test_merge_replay_chunks_rejects_duplicate_signals():
                            "start": "2026-11-06T11:00:00Z", "end": "2026-12-06T11:00:00Z"}, "results": [row]}
     with pytest.raises(ValueError, match="duplicate_replay_signal"):
         combine_payloads([older, recent])
+
+
+def test_merge_replay_chunks_cli_runs_from_clean_working_directory(tmp_path):
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    chunks_dir = tmp_path / "chunks"
+    older_dir = chunks_dir / "long-shadow-replay-older-30d"
+    recent_dir = chunks_dir / "long-shadow-replay-recent-30d"
+    older_dir.mkdir(parents=True)
+    recent_dir.mkdir(parents=True)
+
+    older = {
+        "metadata": {
+            "replay_direction": "LONG",
+            "days": 30,
+            "end_offset_days": 30,
+            "start": "2026-10-07T11:00:00Z",
+            "end": "2026-11-06T11:00:00Z",
+        },
+        "results": [{
+            "replay_time": "2026-10-08T00:00:00Z",
+            "symbol": "ETH/USDT:USDT",
+            "direction": "LONG",
+            "outcome": "SL_HIT",
+            "rrce_status": "NOT_RUN",
+            "milestones": [],
+        }],
+    }
+    recent = {
+        "metadata": {
+            "replay_direction": "LONG",
+            "days": 30,
+            "end_offset_days": 0,
+            "start": "2026-11-06T11:00:00Z",
+            "end": "2026-12-06T11:00:00Z",
+        },
+        "results": [{
+            "replay_time": "2026-11-07T00:00:00Z",
+            "symbol": "BTC/USDT:USDT",
+            "direction": "LONG",
+            "outcome": "TP3_HIT",
+            "rrce_status": "NOT_RUN",
+            "milestones": ["TP1", "TP2"],
+        }],
+    }
+    (older_dir / "backtest_results.json").write_text(json.dumps(older), encoding="utf-8")
+    (recent_dir / "backtest_results.json").write_text(json.dumps(recent), encoding="utf-8")
+
+    repository_root = Path(__file__).resolve().parents[1]
+    script = repository_root / "tools" / "merge_replay_chunks.py"
+    output = tmp_path / "backtest_results_60d.json"
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--input-dir",
+            str(chunks_dir),
+            "--output",
+            str(output),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "COMBINED_RESULT_FILE=" in completed.stdout
+    combined = json.loads(output.read_text(encoding="utf-8"))
+    assert combined["metadata"]["days"] == 60
+    assert combined["summary"]["signals"] == 2
+    assert [row["symbol"] for row in combined["results"]] == [
+        "ETH/USDT:USDT",
+        "BTC/USDT:USDT",
+    ]
