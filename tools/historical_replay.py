@@ -64,6 +64,11 @@ BACKTEST_END_OFFSET_DAYS = int(os.getenv("BACKTEST_END_OFFSET_DAYS", "0"))
 REPLAY_DIRECTION = os.getenv("REPLAY_DIRECTION", "LONG").strip().upper()
 if REPLAY_DIRECTION not in {"LONG", "SHORT", "BOTH"}:
     raise ValueError("REPLAY_DIRECTION must be LONG, SHORT, or BOTH")
+LONG_RESEARCH_PROFILE = os.getenv("LONG_RESEARCH_PROFILE", "baseline").strip().lower()
+if LONG_RESEARCH_PROFILE not in {"baseline", "strict_confirmation"}:
+    raise ValueError("LONG_RESEARCH_PROFILE must be baseline or strict_confirmation")
+if LONG_RESEARCH_PROFILE != "baseline" and REPLAY_DIRECTION != "LONG":
+    raise ValueError("LONG_RESEARCH_PROFILE is only valid for LONG replay")
 WARMUP_HOURS = 480 if REPLAY_DIRECTION == "LONG" else 120
 BINANCE = "https://fapi.binance.com/fapi/v1"
 BINANCE_DATA = "https://fapi.binance.com/futures/data"
@@ -81,6 +86,12 @@ def replay_candidate_directions(policy, replay_direction: str, trend_direction: 
     """Apply a replay-only direction override without changing production policy."""
     mode = str(replay_direction).strip().upper()
     if mode == "LONG":
+        if (
+            LONG_RESEARCH_PROFILE == "strict_confirmation"
+            and require_trend_gate
+            and trend_direction != "LONG"
+        ):
+            return []
         return ["LONG"]
     if mode == "SHORT":
         return ["SHORT"]
@@ -660,6 +671,16 @@ def summarize(rows: list[dict]) -> dict:
 def run():
     import scanner_v5 as scanner
 
+    original_config = {
+        "require_trend_gate": scanner.CONFIG.get("require_trend_gate"),
+        "require_quality_engine": scanner.CONFIG.get("require_quality_engine"),
+    }
+    if LONG_RESEARCH_PROFILE == "strict_confirmation":
+        # Research-only candidate: require direction-confirmed trend and the
+        # existing QualityEngine hard/score gate. This never edits production config.
+        scanner.CONFIG["require_trend_gate"] = True
+        scanner.CONFIG["require_quality_engine"] = True
+
     now = pd.Timestamp.now(tz="UTC")
     start, end = calculate_replay_window(now, DAYS, BACKTEST_END_OFFSET_DAYS)
 
@@ -764,6 +785,8 @@ def run():
     finally:
         for name, value in original.items():
             setattr(scanner, name, value)
+        for name, value in original_config.items():
+            scanner.CONFIG[name] = value
 
     results = []
     for sig in captured:
@@ -816,6 +839,7 @@ def run():
             "cooldown_preroll_hours": cooldown_hours,
             "symbols": SYMBOLS,
             "replay_direction": REPLAY_DIRECTION,
+            "long_research_profile": LONG_RESEARCH_PROFILE,
             "timeframes": list(INTERVALS),
             "lookahead_policy": "future candles begin strictly after replay timestamp",
             "same_candle_conflict_policy": "SL first, matching SignalTracker",
