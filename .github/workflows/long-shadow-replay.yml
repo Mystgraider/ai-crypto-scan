@@ -38,6 +38,7 @@ jobs:
     env:
       PYTHONUNBUFFERED: "1"
       REPLAY_DIRECTION: "LONG"
+      LONG_RESEARCH_PROFILE: "strict_confirmation"
       BACKTEST_DAYS: "30"
       BACKTEST_END_OFFSET_DAYS: ${{ matrix.end_offset_days }}
     steps:
