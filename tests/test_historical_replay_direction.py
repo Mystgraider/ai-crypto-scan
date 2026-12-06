@@ -45,6 +45,29 @@ def test_replay_telemetry_parser_supports_degraded_mtf_markers():
 
 
 
+def test_replay_window_chunks_are_contiguous_and_non_overlapping():
+    import pandas as pd
+    from tools.historical_replay import calculate_replay_window
+
+    now = pd.Timestamp("2026-12-06T12:37:00Z")
+    recent_start, recent_end = calculate_replay_window(now, 30, 0)
+    older_start, older_end = calculate_replay_window(now, 30, 30)
+
+    assert recent_end == pd.Timestamp("2026-12-06T11:00:00Z")
+    assert older_end == recent_start
+    assert older_start == recent_start - pd.Timedelta(days=30)
+
+
+def test_replay_window_rejects_invalid_ranges():
+    import pytest
+    from tools.historical_replay import calculate_replay_window
+
+    with pytest.raises(ValueError, match="invalid_replay_window"):
+        calculate_replay_window("2026-12-06T00:00:00Z", 0, 0)
+    with pytest.raises(ValueError, match="invalid_replay_window"):
+        calculate_replay_window("2026-12-06T00:00:00Z", 30, -1)
+
+
 def test_long_replay_bypasses_production_direction_policy():
     def production_policy(*args, **kwargs):
         return ["SHORT"]
@@ -330,3 +353,45 @@ def test_replay_summary_reports_daily_signal_density():
     assert result["max_signals_per_day"] == 2
     assert result["days_with_1_to_3_signals"] == 2
     assert result["by_mtf"]["mtf_4h"]["BULLISH"]["tp3"] == 1
+
+
+def test_merge_replay_chunks_requires_contiguous_long_windows():
+    import pytest
+    from tools.merge_replay_chunks import combine_payloads
+
+    older = {
+        "metadata": {"replay_direction": "LONG", "days": 30, "end_offset_days": 30,
+                     "start": "2026-10-07T11:00:00Z", "end": "2026-11-06T11:00:00Z"},
+        "results": [{"replay_time": "2026-10-08T00:00:00Z", "symbol": "ETH/USDT:USDT",
+                     "direction": "LONG", "outcome": "SL_HIT", "rrce_status": "NOT_RUN", "milestones": []}],
+    }
+    recent = {
+        "metadata": {"replay_direction": "LONG", "days": 30, "end_offset_days": 0,
+                     "start": "2026-11-06T11:00:00Z", "end": "2026-12-06T11:00:00Z"},
+        "results": [{"replay_time": "2026-11-07T00:00:00Z", "symbol": "BTC/USDT:USDT",
+                     "direction": "LONG", "outcome": "TP3_HIT", "rrce_status": "NOT_RUN", "milestones": ["TP1", "TP2"]}],
+    }
+    combined = combine_payloads([recent, older])
+    assert combined["metadata"]["days"] == 60
+    assert len(combined["results"]) == 2
+    assert combined["results"][0]["replay_time"] < combined["results"][1]["replay_time"]
+    assert combined["summary"]["signals"] == 2
+
+    broken = dict(recent)
+    broken["metadata"] = dict(recent["metadata"], start="2026-11-06T12:00:00Z")
+    with pytest.raises(ValueError, match="not_contiguous"):
+        combine_payloads([older, broken])
+
+
+def test_merge_replay_chunks_rejects_duplicate_signals():
+    import pytest
+    from tools.merge_replay_chunks import combine_payloads
+
+    row = {"replay_time": "2026-11-07T00:00:00Z", "symbol": "ETH/USDT:USDT",
+           "direction": "LONG", "outcome": "SL_HIT", "rrce_status": "NOT_RUN", "milestones": []}
+    older = {"metadata": {"replay_direction": "LONG", "days": 30, "end_offset_days": 30,
+                          "start": "2026-10-07T11:00:00Z", "end": "2026-11-06T11:00:00Z"}, "results": [row]}
+    recent = {"metadata": {"replay_direction": "LONG", "days": 30, "end_offset_days": 0,
+                           "start": "2026-11-06T11:00:00Z", "end": "2026-12-06T11:00:00Z"}, "results": [row]}
+    with pytest.raises(ValueError, match="duplicate_replay_signal"):
+        combine_payloads([older, recent])
