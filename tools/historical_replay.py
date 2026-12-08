@@ -308,8 +308,8 @@ def fetch_klines(symbol: str, interval: str, start_ms: int, end_ms: int) -> pd.D
     return result
 
 def _normalize_funding_frame(raw: pd.DataFrame, start_ms: int, end_ms: int) -> pd.DataFrame:
-    time_col = next((c for c in ("fundingTime", "calc_time", "timestamp") if c in raw.columns), None)
-    rate_col = next((c for c in ("fundingRate", "funding_rate") if c in raw.columns), None)
+    time_col = next((c for c in ("fundingTime", "calc_time", "calcTime", "timestamp") if c in raw.columns), None)
+    rate_col = next((c for c in ("fundingRate", "funding_rate", "last_funding_rate", "lastFundingRate") if c in raw.columns), None)
     if not time_col or not rate_col:
         raise RuntimeError("invalid_funding_columns")
     values = raw[time_col]
@@ -329,32 +329,14 @@ def _normalize_funding_frame(raw: pd.DataFrame, start_ms: int, end_ms: int) -> p
 
 def fetch_funding(symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
     frames = []
-    today = pd.Timestamp.now(tz="UTC").floor("D")
-    for day in _day_range(start_ms, end_ms):
-        day_start = max(int(start_ms), int(day.timestamp() * 1000))
-        day_end = min(int(end_ms), int((day + pd.Timedelta(days=1)).timestamp() * 1000) - 1)
-        if day >= today:
-            rows, cursor = [], day_start
-            while cursor <= day_end:
-                batch = http_json(f"{BINANCE}/fundingRate", {
-                    "symbol": symbol, "startTime": cursor, "endTime": day_end, "limit": 1000,
-                })
-                if not isinstance(batch, list) or not batch:
-                    break
-                rows.extend(batch)
-                next_cursor = int(batch[-1].get("fundingTime", 0)) + 1
-                if next_cursor <= cursor:
-                    raise RuntimeError("binance_funding_pagination_stalled")
-                cursor = next_cursor
-                if len(batch) < 1000:
-                    break
-            if rows:
-                frames.append(_normalize_funding_frame(pd.DataFrame(rows), start_ms, end_ms))
-            continue
-        url = f"{BINANCE_VISION}/daily/fundingRate/{symbol}/{symbol}-fundingRate-{day.strftime('%Y-%m-%d')}.zip"
+    start = pd.to_datetime(start_ms, unit="ms", utc=True).to_period("M").to_timestamp().tz_localize("UTC")
+    end = pd.to_datetime(end_ms, unit="ms", utc=True).to_period("M").to_timestamp().tz_localize("UTC")
+    for month in pd.date_range(start, end, freq="MS", tz="UTC"):
+        date = month.strftime("%Y-%m")
+        url = f"{BINANCE_VISION}/monthly/fundingRate/{symbol}/{symbol}-fundingRate-{date}.zip"
         raw = _download_archive_csv(url)
         if raw is None or raw.empty:
-            raise RuntimeError(f"missing_historical_funding_archive:{symbol}:{day.date()}")
+            raise RuntimeError(f"missing_historical_funding_archive:{symbol}:{date}")
         frames.append(_normalize_funding_frame(raw, start_ms, end_ms))
     if not frames:
         return pd.DataFrame(columns=["timestamp", "fundingRate"])
