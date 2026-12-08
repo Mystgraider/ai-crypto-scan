@@ -62,7 +62,7 @@ jobs:
           REPLAY_DIRECTION: "LONG"
           LONG_RESEARCH_PROFILE: "strict_confirmation"
           BACKTEST_DAYS: "60"
-          BACKTEST_END_OFFSET_DAYS: "4"
+          BACKTEST_END_OFFSET_DAYS: "35"
         run: |
           python tools/historical_replay.py
 
