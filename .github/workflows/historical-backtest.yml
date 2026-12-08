@@ -57,10 +57,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run configurable historical replay
+      - name: Run isolated 60-day LONG strict-confirmation candidate replay
         env:
-          BACKTEST_DAYS: ${{ inputs.days || '30' }}
-          BACKTEST_OFFSET_DAYS: ${{ inputs.offset_days || '30' }}
+          REPLAY_DIRECTION: "LONG"
+          LONG_RESEARCH_PROFILE: "strict_confirmation"
+          BACKTEST_DAYS: "60"
+          BACKTEST_END_OFFSET_DAYS: "35"
         run: |
           python tools/historical_replay.py
 
