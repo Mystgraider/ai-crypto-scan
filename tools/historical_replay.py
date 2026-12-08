@@ -336,9 +336,11 @@ def fetch_funding(symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
 
 def _parse_metrics_timestamps(values: pd.Series, start_ms: int, end_ms: int) -> pd.Series:
     text = values.astype(str).str.strip()
-    parsed_text = pd.to_datetime(text, utc=True, errors="coerce")
     numeric = pd.to_numeric(values, errors="coerce")
     numeric = numeric.where(numeric.abs() < 1e18)
+    # Do not let numeric epoch strings be interpreted as nanoseconds by the
+    # general datetime parser; only parse genuinely textual timestamps here.
+    parsed_text = pd.to_datetime(text.where(numeric.isna()), utc=True, errors="coerce")
     valid = numeric.dropna()
     if valid.empty:
         numeric_dates = pd.Series(pd.NaT, index=values.index, dtype="datetime64[ns, UTC]")
