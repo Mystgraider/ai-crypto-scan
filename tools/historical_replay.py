@@ -64,11 +64,14 @@ BACKTEST_END_OFFSET_DAYS = int(os.getenv("BACKTEST_END_OFFSET_DAYS", "0"))
 REPLAY_DIRECTION = os.getenv("REPLAY_DIRECTION", "LONG").strip().upper()
 if REPLAY_DIRECTION not in {"LONG", "SHORT", "BOTH"}:
     raise ValueError("REPLAY_DIRECTION must be LONG, SHORT, or BOTH")
-LONG_RESEARCH_PROFILE = os.getenv("LONG_RESEARCH_PROFILE", "baseline").strip().lower()
-if LONG_RESEARCH_PROFILE not in {"baseline", "strict_confirmation"}:
+_LONG_RESEARCH_PROFILE = os.getenv("LONG_RESEARCH_PROFILE", "baseline").strip().lower()
+if _LONG_RESEARCH_PROFILE not in {"baseline", "strict_confirmation"}:
     raise ValueError("LONG_RESEARCH_PROFILE must be baseline or strict_confirmation")
-if LONG_RESEARCH_PROFILE != "baseline" and REPLAY_DIRECTION != "LONG":
-    raise ValueError("LONG_RESEARCH_PROFILE is only valid for LONG replay")
+# The research profile is deliberately scoped to LONG replay. Reused test
+# environments and SHORT/BOTH runs must not inherit LONG-only behavior.
+LONG_RESEARCH_PROFILE = (
+    _LONG_RESEARCH_PROFILE if REPLAY_DIRECTION == "LONG" else "baseline"
+)
 WARMUP_HOURS = 480 if REPLAY_DIRECTION == "LONG" else 120
 BINANCE = "https://fapi.binance.com/fapi/v1"
 BINANCE_DATA = "https://fapi.binance.com/futures/data"
