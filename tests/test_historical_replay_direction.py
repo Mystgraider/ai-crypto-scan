@@ -505,7 +505,7 @@ def test_funding_loader_uses_monthly_binance_vision_schema(monkeypatch):
     requested = []
     def archive(url):
         requested.append(url)
-        month = url.rsplit("-", 1)[-1].removesuffix(".zip")
+        month = url.split("fundingRate-")[-1].removesuffix(".zip")
         if month == "2026-09":
             return pd.DataFrame({
                 "calc_time": [int(pd.Timestamp("2026-09-15T00:00:00Z").timestamp() * 1000)],
