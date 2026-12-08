@@ -383,13 +383,13 @@ def test_merge_replay_chunks_requires_contiguous_long_windows():
     from tools.merge_replay_chunks import combine_payloads
 
     older = {
-        "metadata": {"replay_direction": "LONG", "days": 30, "end_offset_days": 30,
+        "metadata": {"replay_direction": "LONG", "days": 30, "end_offset_days": 34,
                      "start": "2026-10-07T11:00:00Z", "end": "2026-11-06T11:00:00Z"},
         "results": [{"replay_time": "2026-10-08T00:00:00Z", "symbol": "ETH/USDT:USDT",
                      "direction": "LONG", "outcome": "SL_HIT", "rrce_status": "NOT_RUN", "milestones": []}],
     }
     recent = {
-        "metadata": {"replay_direction": "LONG", "days": 30, "end_offset_days": 0,
+        "metadata": {"replay_direction": "LONG", "days": 30, "end_offset_days": 4,
                      "start": "2026-11-06T11:00:00Z", "end": "2026-12-06T11:00:00Z"},
         "results": [{"replay_time": "2026-11-07T00:00:00Z", "symbol": "BTC/USDT:USDT",
                      "direction": "LONG", "outcome": "TP3_HIT", "rrce_status": "NOT_RUN", "milestones": ["TP1", "TP2"]}],
