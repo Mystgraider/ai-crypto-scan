@@ -32,9 +32,9 @@ jobs:
       matrix:
         include:
           - chunk: recent
-            end_offset_days: 4
+            end_offset_days: 35
           - chunk: older
-            end_offset_days: 34
+            end_offset_days: 65
     env:
       PYTHONUNBUFFERED: "1"
       REPLAY_DIRECTION: "LONG"
