@@ -21,6 +21,17 @@ CONFIG = {
     "scan_time_budget_sec": 480,
     "adx_min": 20,
 
+    # Research-only LONG pullback/reclaim candidate; disabled in production.
+    "long_setup_enabled": False,
+    "long_rsi_floor": 45.0,
+    "long_rsi_ceiling": 65.0,
+    "long_rsi_4h_ceiling": 70.0,
+    "long_min_adx_1h": 25.0,
+    "long_min_adx_15m": 20.0,
+    "long_max_atr_distance": 1.50,
+    "long_require_rrce_stage1": True,
+    "long_require_rrce_stage2": False,
+
     # BTC is market context/safety, not the source of coin direction.
     "btc_symbol": "BTC/USDT:USDT",
     "btc_filter_enabled": True,
