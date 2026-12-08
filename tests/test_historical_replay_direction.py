@@ -496,3 +496,33 @@ def test_merge_replay_chunks_cli_runs_from_clean_working_directory(tmp_path):
         "ETH/USDT:USDT",
         "BTC/USDT:USDT",
     ]
+
+
+def test_funding_loader_uses_monthly_binance_vision_schema(monkeypatch):
+    import pandas as pd
+    import tools.historical_replay as replay
+
+    requested = []
+    def archive(url):
+        requested.append(url)
+        month = url.rsplit("-", 1)[-1].removesuffix(".zip")
+        if month == "2026-09":
+            return pd.DataFrame({
+                "calc_time": [1798848000000],
+                "funding_interval_hours": [8],
+                "last_funding_rate": [0.0001],
+            })
+        return pd.DataFrame({
+            "calc_time": [1798934400000],
+            "funding_interval_hours": [8],
+            "last_funding_rate": [-0.0002],
+        })
+
+    monkeypatch.setattr(replay, "_download_archive_csv", archive)
+    start = int(pd.Timestamp("2026-09-01T00:00:00Z").timestamp() * 1000)
+    end = int(pd.Timestamp("2026-10-02T00:00:00Z").timestamp() * 1000)
+    result = replay.fetch_funding("ETHUSDT", start, end)
+
+    assert len(requested) == 2
+    assert all("/monthly/fundingRate/ETHUSDT/" in url for url in requested)
+    assert list(result["fundingRate"]) == [0.0001, -0.0002]
