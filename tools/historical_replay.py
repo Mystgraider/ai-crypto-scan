@@ -212,120 +212,185 @@ def _day_range(start_ms: int, end_ms: int) -> list[pd.Timestamp]:
     return list(pd.date_range(start, end, freq="D", tz="UTC"))
 
 
+def _normalize_kline_rows(rows: list, start_ms: int, end_ms: int) -> pd.DataFrame:
+    if not rows:
+        return pd.DataFrame(columns=["timestamp", "open", "high", "low", "close", "volume"])
+    out = pd.DataFrame(rows)
+    if out.shape[1] < 6:
+        raise RuntimeError("invalid_klines_payload")
+    out = out.iloc[:, :6].copy()
+    out.columns = ["timestamp", "open", "high", "low", "close", "volume"]
+    out["timestamp"] = pd.to_numeric(out["timestamp"], errors="coerce")
+    out["timestamp"] = pd.to_datetime(out["timestamp"], unit="ms", utc=True, errors="coerce")
+    for col in ("open", "high", "low", "close", "volume"):
+        out[col] = pd.to_numeric(out[col], errors="coerce")
+    out = out.dropna(subset=["timestamp", "open", "high", "low", "close", "volume"])
+    out = out[(out["timestamp"] >= pd.to_datetime(start_ms, unit="ms", utc=True)) &
+              (out["timestamp"] <= pd.to_datetime(end_ms, unit="ms", utc=True))]
+    if (out[["open", "high", "low", "close", "volume"]] < 0).any().any():
+        raise RuntimeError("negative_ohlcv_value")
+    invalid = (out["high"] < out[["open", "close", "low"]].max(axis=1)) | (out["low"] > out[["open", "close", "high"]].min(axis=1))
+    if invalid.any():
+        raise RuntimeError("invalid_ohlcv_range")
+    return out.drop_duplicates("timestamp").sort_values("timestamp").reset_index(drop=True)
+
+
+def _fetch_rest_klines(symbol: str, interval: str, start_ms: int, end_ms: int) -> pd.DataFrame:
+    rows, cursor = [], int(start_ms)
+    while cursor <= int(end_ms):
+        batch = http_json(f"{BINANCE}/klines", {
+            "symbol": symbol, "interval": interval, "startTime": cursor,
+            "endTime": int(end_ms), "limit": 1500,
+        })
+        if not isinstance(batch, list) or not batch:
+            break
+        rows.extend(batch)
+        next_cursor = int(batch[-1][0]) + int(INTERVAL_DELTAS[interval].total_seconds() * 1000)
+        if next_cursor <= cursor:
+            raise RuntimeError("binance_klines_pagination_stalled")
+        cursor = next_cursor
+        if len(batch) < 1500:
+            break
+    return _normalize_kline_rows(rows, start_ms, end_ms)
+
+
 def fetch_klines(symbol: str, interval: str, start_ms: int, end_ms: int) -> pd.DataFrame:
     frames = []
+    today = pd.Timestamp.now(tz="UTC").floor("D")
     for day in _day_range(start_ms, end_ms):
-        url = _archive_url("klines", symbol, interval, day)
-        df = _download_archive_csv(url)
-        if df is None or df.empty:
-            continue
-
-        # Binance futures archive files may include a header. Normalize by
-        # position so the replay does not depend on archive header variants.
-        if "open_time" in df.columns:
-            cols = {
-                "open_time": "timestamp",
-                "open": "open",
-                "high": "high",
-                "low": "low",
-                "close": "close",
-                "volume": "volume",
-            }
-            missing = [k for k in cols if k not in df.columns]
-            if missing:
-                continue
-            out = df[list(cols)].rename(columns=cols)
+        day_start = int(day.timestamp() * 1000)
+        day_end = min(int((day + pd.Timedelta(days=1)).timestamp() * 1000) - 1, int(end_ms))
+        if day >= today:
+            part = _fetch_rest_klines(symbol, interval, max(start_ms, day_start), day_end)
         else:
-            if len(df.columns) < 6:
-                continue
-            out = df.iloc[:, :6].copy()
-            out.columns = ["timestamp", "open", "high", "low", "close", "volume"]
-
-        out["timestamp"] = pd.to_numeric(out["timestamp"], errors="coerce")
-        # Archive timestamps are currently milliseconds; keep a defensive
-        # microsecond conversion for any future archive format change.
-        unit = "us" if out["timestamp"].dropna().median() > 10**14 else "ms"
-        out["timestamp"] = pd.to_datetime(out["timestamp"], unit=unit, utc=True, errors="coerce")
-        for col in ["open", "high", "low", "close", "volume"]:
-            out[col] = pd.to_numeric(out[col], errors="coerce")
-        frames.append(out.dropna(subset=["timestamp", "open", "high", "low", "close"]))
-
+            raw = _download_archive_csv(_archive_url("klines", symbol, interval, day))
+            if raw is None or raw.empty:
+                raise RuntimeError(f"missing_historical_klines_archive:{symbol}:{interval}:{day.date()}")
+            if "open_time" in raw.columns:
+                required = ["open_time", "open", "high", "low", "close", "volume"]
+                if not set(required).issubset(raw.columns):
+                    raise RuntimeError("invalid_klines_archive_columns")
+                raw = raw[required].copy()
+                raw.columns = ["timestamp", "open", "high", "low", "close", "volume"]
+            else:
+                if len(raw.columns) < 6:
+                    raise RuntimeError("invalid_klines_archive_columns")
+                raw = raw.iloc[:, :6].copy()
+                raw.columns = ["timestamp", "open", "high", "low", "close", "volume"]
+            raw["timestamp"] = pd.to_numeric(raw["timestamp"], errors="coerce")
+            raw["timestamp"] = pd.to_datetime(raw["timestamp"], unit="ms", utc=True, errors="coerce")
+            for col in ("open", "high", "low", "close", "volume"):
+                raw[col] = pd.to_numeric(raw[col], errors="coerce")
+            part = raw.dropna(subset=["timestamp", "open", "high", "low", "close", "volume"])
+            part = part[(part["timestamp"] >= pd.to_datetime(max(start_ms, day_start), unit="ms", utc=True)) &
+                        (part["timestamp"] <= pd.to_datetime(day_end, unit="ms", utc=True))]
+        if not part.empty:
+            frames.append(part)
     if not frames:
         raise RuntimeError(f"no_klines:{symbol}:{interval}")
-
-    df = pd.concat(frames, ignore_index=True)
-    df = df[(df["timestamp"] >= pd.to_datetime(start_ms, unit="ms", utc=True)) &
-            (df["timestamp"] <= pd.to_datetime(end_ms, unit="ms", utc=True))]
-    return df.drop_duplicates("timestamp").sort_values("timestamp").reset_index(drop=True)
-
+    result = pd.concat(frames, ignore_index=True).sort_values("timestamp")
+    if result["timestamp"].duplicated().any():
+        duplicated = result[result["timestamp"].duplicated(keep=False)]
+        if duplicated.drop_duplicates().shape[0] != duplicated.shape[0]:
+            raise RuntimeError(f"conflicting_duplicate_klines:{symbol}:{interval}")
+        result = result.drop_duplicates("timestamp")
+    result = result.reset_index(drop=True)
+    delta = INTERVAL_DELTAS[interval]
+    expected = pd.date_range(
+        start=pd.to_datetime(start_ms, unit="ms", utc=True).ceil(delta),
+        end=pd.to_datetime(end_ms, unit="ms", utc=True).floor(delta),
+        freq=delta,
+    )
+    present = pd.DatetimeIndex(result["timestamp"])
+    missing = expected.difference(present)
+    if len(missing):
+        raise RuntimeError(f"klines_gap:{symbol}:{interval}:{missing[0].isoformat()}")
+    return result
 
 def fetch_funding(symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
-    frames = []
-    for day in _day_range(start_ms, end_ms):
-        url = (
-            f"{BINANCE_VISION}/daily/fundingRate/{symbol}/"
-            f"{symbol}-fundingRate-{day.strftime('%Y-%m-%d')}.zip"
-        )
-        df = _download_archive_csv(url)
-        if df is None or df.empty:
-            continue
-        time_col = next((c for c in ("calc_time", "fundingTime", "timestamp") if c in df.columns), None)
-        rate_col = next((c for c in ("last_funding_rate", "fundingRate") if c in df.columns), None)
-        if not time_col or not rate_col:
-            continue
-        out = df[[time_col, rate_col]].copy()
-        out.columns = ["timestamp", "fundingRate"]
-        out["timestamp"] = pd.to_numeric(out["timestamp"], errors="coerce")
-        out["timestamp"] = pd.to_datetime(out["timestamp"], unit="ms", utc=True, errors="coerce")
-        out["fundingRate"] = pd.to_numeric(out["fundingRate"], errors="coerce")
-        frames.append(out.dropna())
-    if not frames:
+    rows, cursor = [], int(start_ms)
+    while cursor <= int(end_ms):
+        batch = http_json(f"{BINANCE}/fundingRate", {
+            "symbol": symbol, "startTime": cursor, "endTime": int(end_ms), "limit": 1000,
+        })
+        if not isinstance(batch, list) or not batch:
+            break
+        rows.extend(batch)
+        next_cursor = int(batch[-1].get("fundingTime", 0)) + 1
+        if next_cursor <= cursor:
+            raise RuntimeError("binance_funding_pagination_stalled")
+        cursor = next_cursor
+        if len(batch) < 1000:
+            break
+    if not rows:
         return pd.DataFrame(columns=["timestamp", "fundingRate"])
-    df = pd.concat(frames, ignore_index=True)
-    return df.drop_duplicates("timestamp").sort_values("timestamp").reset_index(drop=True)
+    out = pd.DataFrame(rows)
+    if not {"fundingTime", "fundingRate"}.issubset(out.columns):
+        raise RuntimeError("invalid_funding_payload")
+    out = out[["fundingTime", "fundingRate"]].copy()
+    out.columns = ["timestamp", "fundingRate"]
+    out["timestamp"] = pd.to_datetime(pd.to_numeric(out["timestamp"], errors="coerce"), unit="ms", utc=True, errors="coerce")
+    out["fundingRate"] = pd.to_numeric(out["fundingRate"], errors="coerce")
+    out = out.dropna()
+    return out.drop_duplicates("timestamp").sort_values("timestamp").reset_index(drop=True)
+
+def _parse_metrics_timestamps(values: pd.Series, start_ms: int, end_ms: int) -> pd.Series:
+    text = values.astype(str).str.strip()
+    parsed_text = pd.to_datetime(text, utc=True, errors="coerce")
+    numeric = pd.to_numeric(values, errors="coerce")
+    numeric = numeric.where(numeric.abs() < 1e18)
+    valid = numeric.dropna()
+    if valid.empty:
+        numeric_dates = pd.Series(pd.NaT, index=values.index, dtype="datetime64[ns, UTC]")
+    else:
+        unit = "us" if valid.abs().median() > 1e14 else "ms"
+        scale = 1_000_000 if unit == "us" else 1_000
+        bounded = numeric.where(numeric.between(int(start_ms) * (scale // 1000), int(end_ms) * (scale // 1000)))
+        numeric_dates = pd.to_datetime(bounded, unit=unit, utc=True, errors="coerce")
+    return parsed_text.fillna(numeric_dates)
+
+
+def _normalize_oi_frame(raw: pd.DataFrame, start_ms: int, end_ms: int) -> pd.DataFrame:
+    time_col = next((c for c in ("create_time", "timestamp") if c in raw.columns), None)
+    value_col = next((c for c in ("sum_open_interest_value", "sumOpenInterestValue") if c in raw.columns), None)
+    if not time_col or not value_col:
+        raise RuntimeError("invalid_oi_columns")
+    out = pd.DataFrame({
+        "timestamp": _parse_metrics_timestamps(raw[time_col], start_ms, end_ms),
+        "sumOpenInterestValue": pd.to_numeric(raw[value_col], errors="coerce"),
+    }).dropna()
+    # Binance metrics become available five minutes after their observation time.
+    out["timestamp"] = out["timestamp"] + pd.Timedelta(minutes=5)
+    lower = pd.to_datetime(start_ms, unit="ms", utc=True)
+    upper = pd.to_datetime(end_ms, unit="ms", utc=True)
+    return out[(out["timestamp"] >= lower) & (out["timestamp"] <= upper)].sort_values("timestamp")
 
 
 def fetch_oi(symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
     frames = []
+    today = pd.Timestamp.now(tz="UTC").floor("D")
     for day in _day_range(start_ms, end_ms):
-        url = (
-            f"{BINANCE_VISION}/daily/metrics/{symbol}/"
-            f"{symbol}-metrics-{day.strftime('%Y-%m-%d')}.zip"
-        )
-        df = _download_archive_csv(url)
-        if df is None or df.empty:
+        if day >= today:
+            raw = http_json(f"{BINANCE_DATA}/openInterestHist", {
+                "symbol": symbol, "period": "5m",
+                "startTime": max(int(start_ms), int(day.timestamp() * 1000)),
+                "endTime": min(int(end_ms), int((day + pd.Timedelta(days=1)).timestamp() * 1000) - 1),
+                "limit": 500,
+            })
+            if raw:
+                frames.append(_normalize_oi_frame(pd.DataFrame(raw), start_ms, end_ms))
             continue
-        time_col = next((c for c in ("create_time", "timestamp") if c in df.columns), None)
-        value_col = "sum_open_interest_value" if "sum_open_interest_value" in df.columns else "sumOpenInterestValue"
-        if not time_col or value_col not in df.columns:
-            continue
-        out = df[[time_col, value_col]].copy()
-        out.columns = ["timestamp", "sumOpenInterestValue"]
-        # Binance Vision metrics have historically exposed create_time as
-        # epoch milliseconds, but malformed/outlier rows can contain values
-        # large enough to overflow pandas/NumPy when unit inference is applied.
-        # Normalize only finite numeric timestamps and discard values outside
-        # the requested historical window before datetime conversion.
-        raw_ts = pd.to_numeric(out["timestamp"], errors="coerce")
-        raw_ts = raw_ts.where(raw_ts.abs() < 1e18)
-        valid_ts = raw_ts.dropna()
-        if valid_ts.empty:
-            continue
-        unit = "us" if valid_ts.abs().median() > 1e14 else "ms"
-        scale = 1_000_000 if unit == "us" else 1_000
-        lo = int(start_ms) * (scale // 1_000)
-        hi = int(end_ms) * (scale // 1_000)
-        raw_ts = raw_ts.where(raw_ts.between(lo, hi))
-        if raw_ts.notna().sum() == 0:
-            continue
-        out["timestamp"] = pd.to_datetime(raw_ts, unit=unit, utc=True, errors="coerce")
-        out["sumOpenInterestValue"] = pd.to_numeric(out["sumOpenInterestValue"], errors="coerce")
-        frames.append(out.dropna())
+        url = f"{BINANCE_VISION}/daily/metrics/{symbol}/{symbol}-metrics-{day.strftime('%Y-%m-%d')}.zip"
+        raw = _download_archive_csv(url)
+        if raw is None or raw.empty:
+            raise RuntimeError(f"missing_historical_oi_archive:{symbol}:{day.date()}")
+        frames.append(_normalize_oi_frame(raw, start_ms, end_ms))
     if not frames:
         return pd.DataFrame(columns=["timestamp", "sumOpenInterestValue"])
-    df = pd.concat(frames, ignore_index=True)
-    return df.drop_duplicates("timestamp").sort_values("timestamp").reset_index(drop=True)
-
+    result = pd.concat(frames, ignore_index=True).drop_duplicates("timestamp").sort_values("timestamp").reset_index(drop=True)
+    if result.empty:
+        raise RuntimeError(f"no_oi_data:{symbol}")
+    return result
 
 @dataclass
 class HistoricalStore:
@@ -366,17 +431,37 @@ class ReplayExchange:
         return {"openInterestValue": float(past.iloc[-1]["sumOpenInterestValue"])}
 
     def fetch_open_interest_history(self, symbol: str, timeframe: str = "1h", limit: int = 2):
+        if timeframe not in {"1h", "4h"} or int(limit) <= 0:
+            return []
         df = self.store.oi.get(symbol)
         if df is None or df.empty:
             return []
-        past = df[df["timestamp"] <= self.store.end].tail(limit)
+        past = df[df["timestamp"] <= self.store.end].sort_values("timestamp")
+        if past.empty:
+            return []
+        step = pd.Timedelta(hours=1 if timeframe == "1h" else 4)
+        latest = past.iloc[-1]
+        selected = [latest]
+        target = latest["timestamp"] - step
+        for _, row in past.iloc[:-1].iloc[::-1].iterrows():
+            if latest["timestamp"] - row["timestamp"] > step * 1.25:
+                break
+            if abs(row["timestamp"] - target) <= pd.Timedelta(minutes=10):
+                selected.append(row)
+                latest = row
+                target = row["timestamp"] - step
+                if len(selected) >= int(limit):
+                    break
+        selected.reverse()
+        if len(selected) < int(limit):
+            return []
         return [
-            {
-                "openInterestValue": float(row["sumOpenInterestValue"]),
-                "timestamp": int(row["timestamp"].timestamp() * 1000),
-            }
-            for _, row in past.iterrows()
+            {"openInterestValue": float(row["sumOpenInterestValue"]),
+             "timestamp": int(row["timestamp"].timestamp() * 1000)}
+            for _, row in pd.DataFrame(selected).iterrows()
         ]
+
+
 
 
 class ReplayMarketLoader:
