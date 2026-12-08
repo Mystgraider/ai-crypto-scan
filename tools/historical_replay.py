@@ -307,32 +307,61 @@ def fetch_klines(symbol: str, interval: str, start_ms: int, end_ms: int) -> pd.D
         raise RuntimeError(f"klines_gap:{symbol}:{interval}:{missing[0].isoformat()}")
     return result
 
+def _normalize_funding_frame(raw: pd.DataFrame, start_ms: int, end_ms: int) -> pd.DataFrame:
+    time_col = next((c for c in ("fundingTime", "calc_time", "timestamp") if c in raw.columns), None)
+    rate_col = next((c for c in ("fundingRate", "funding_rate") if c in raw.columns), None)
+    if not time_col or not rate_col:
+        raise RuntimeError("invalid_funding_columns")
+    values = raw[time_col]
+    numeric = pd.to_numeric(values, errors="coerce")
+    if numeric.notna().any():
+        timestamps = pd.to_datetime(numeric, unit="ms", utc=True, errors="coerce")
+    else:
+        timestamps = pd.to_datetime(values, utc=True, errors="coerce")
+    out = pd.DataFrame({
+        "timestamp": timestamps,
+        "fundingRate": pd.to_numeric(raw[rate_col], errors="coerce"),
+    }).dropna()
+    lower = pd.to_datetime(start_ms, unit="ms", utc=True)
+    upper = pd.to_datetime(end_ms, unit="ms", utc=True)
+    return out[(out["timestamp"] >= lower) & (out["timestamp"] <= upper)].drop_duplicates("timestamp").sort_values("timestamp").reset_index(drop=True)
+
+
 def fetch_funding(symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
-    rows, cursor = [], int(start_ms)
-    while cursor <= int(end_ms):
-        batch = http_json(f"{BINANCE}/fundingRate", {
-            "symbol": symbol, "startTime": cursor, "endTime": int(end_ms), "limit": 1000,
-        })
-        if not isinstance(batch, list) or not batch:
-            break
-        rows.extend(batch)
-        next_cursor = int(batch[-1].get("fundingTime", 0)) + 1
-        if next_cursor <= cursor:
-            raise RuntimeError("binance_funding_pagination_stalled")
-        cursor = next_cursor
-        if len(batch) < 1000:
-            break
-    if not rows:
+    frames = []
+    today = pd.Timestamp.now(tz="UTC").floor("D")
+    for day in _day_range(start_ms, end_ms):
+        day_start = max(int(start_ms), int(day.timestamp() * 1000))
+        day_end = min(int(end_ms), int((day + pd.Timedelta(days=1)).timestamp() * 1000) - 1)
+        if day >= today:
+            rows, cursor = [], day_start
+            while cursor <= day_end:
+                batch = http_json(f"{BINANCE}/fundingRate", {
+                    "symbol": symbol, "startTime": cursor, "endTime": day_end, "limit": 1000,
+                })
+                if not isinstance(batch, list) or not batch:
+                    break
+                rows.extend(batch)
+                next_cursor = int(batch[-1].get("fundingTime", 0)) + 1
+                if next_cursor <= cursor:
+                    raise RuntimeError("binance_funding_pagination_stalled")
+                cursor = next_cursor
+                if len(batch) < 1000:
+                    break
+            if rows:
+                frames.append(_normalize_funding_frame(pd.DataFrame(rows), start_ms, end_ms))
+            continue
+        url = f"{BINANCE_VISION}/daily/fundingRate/{symbol}/{symbol}-fundingRate-{day.strftime('%Y-%m-%d')}.zip"
+        raw = _download_archive_csv(url)
+        if raw is None or raw.empty:
+            raise RuntimeError(f"missing_historical_funding_archive:{symbol}:{day.date()}")
+        frames.append(_normalize_funding_frame(raw, start_ms, end_ms))
+    if not frames:
         return pd.DataFrame(columns=["timestamp", "fundingRate"])
-    out = pd.DataFrame(rows)
-    if not {"fundingTime", "fundingRate"}.issubset(out.columns):
-        raise RuntimeError("invalid_funding_payload")
-    out = out[["fundingTime", "fundingRate"]].copy()
-    out.columns = ["timestamp", "fundingRate"]
-    out["timestamp"] = pd.to_datetime(pd.to_numeric(out["timestamp"], errors="coerce"), unit="ms", utc=True, errors="coerce")
-    out["fundingRate"] = pd.to_numeric(out["fundingRate"], errors="coerce")
-    out = out.dropna()
-    return out.drop_duplicates("timestamp").sort_values("timestamp").reset_index(drop=True)
+    result = pd.concat(frames, ignore_index=True).drop_duplicates("timestamp").sort_values("timestamp").reset_index(drop=True)
+    if result.empty:
+        raise RuntimeError(f"no_funding_data:{symbol}")
+    return result
 
 def _parse_metrics_timestamps(values: pd.Series, start_ms: int, end_ms: int) -> pd.Series:
     text = values.astype(str).str.strip()
