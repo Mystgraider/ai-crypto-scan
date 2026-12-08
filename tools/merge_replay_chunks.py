@@ -19,7 +19,7 @@ from tools import historical_replay as replay
 
 
 EXPECTED_DAYS = 30
-EXPECTED_OFFSETS = {4, 34}
+EXPECTED_OFFSETS = {35, 65}
 
 
 def combine_payloads(payloads: list[dict]) -> dict:
