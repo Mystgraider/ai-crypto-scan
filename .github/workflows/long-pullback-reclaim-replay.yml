@@ -1,0 +1,97 @@
+name: LONG Pullback Reclaim Research Replay
+
+on:
+  pull_request:
+    paths:
+      - "scanner_v5.py"
+      - "config.py"
+      - "engines/long_gate.py"
+      - "tools/historical_replay.py"
+      - "tests/test_long_gate.py"
+      - "tests/test_historical_replay_direction.py"
+      - ".github/workflows/long-pullback-reclaim-replay.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: long-pullback-reclaim-replay
+  cancel-in-progress: true
+
+jobs:
+  replay:
+    name: LONG pullback/reclaim (${{ matrix.chunk }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - chunk: older
+            end_offset_days: 65
+          - chunk: recent
+            end_offset_days: 35
+    env:
+      PYTHONUNBUFFERED: "1"
+      REPLAY_DIRECTION: "LONG"
+      LONG_RESEARCH_PROFILE: "long_pullback_reclaim"
+      BACKTEST_DAYS: "30"
+      BACKTEST_END_OFFSET_DAYS: ${{ matrix.end_offset_days }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run LONG gate and replay isolation tests
+        run: |
+          python -m pytest -q tests/test_long_gate.py tests/test_historical_replay_direction.py
+      - name: Run isolated 30-day LONG candidate chunk
+        run: |
+          set -o pipefail
+          python tools/historical_replay.py 2>&1 | tee long_pullback_reclaim.log
+      - name: Upload LONG candidate chunk
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: long-pullback-reclaim-${{ matrix.chunk }}-30d
+          path: |
+            backtest_results.json
+            long_pullback_reclaim.log
+          if-no-files-found: warn
+          retention-days: 30
+
+  aggregate:
+    name: Aggregate 60-day LONG candidate
+    runs-on: ubuntu-latest
+    needs: replay
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Download both LONG candidate chunks
+        uses: actions/download-artifact@v4
+        with:
+          pattern: long-pullback-reclaim-*-30d
+          path: chunks
+      - name: Validate and merge 60-day candidate results
+        run: python tools/merge_replay_chunks.py --input-dir chunks --output backtest_results_long_pullback_reclaim_60d.json
+      - name: Upload combined 60-day LONG candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: long-pullback-reclaim-60d-combined
+          path: backtest_results_long_pullback_reclaim_60d.json
+          retention-days: 30

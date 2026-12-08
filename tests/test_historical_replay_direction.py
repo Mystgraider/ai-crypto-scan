@@ -526,3 +526,21 @@ def test_funding_loader_uses_monthly_binance_vision_schema(monkeypatch):
     assert len(requested) == 2
     assert all("/monthly/fundingRate/ETHUSDT/" in url for url in requested)
     assert list(result["fundingRate"]) == [0.0001, -0.0002]
+
+
+def test_long_pullback_reclaim_profile_is_supported_for_long_only(monkeypatch):
+    import importlib
+    import tools.historical_replay as replay
+
+    monkeypatch.setenv("REPLAY_DIRECTION", "LONG")
+    monkeypatch.setenv("LONG_RESEARCH_PROFILE", "long_pullback_reclaim")
+    replay = importlib.reload(replay)
+    assert replay.LONG_RESEARCH_PROFILE == "long_pullback_reclaim"
+
+    monkeypatch.setenv("REPLAY_DIRECTION", "SHORT")
+    replay = importlib.reload(replay)
+    assert replay.LONG_RESEARCH_PROFILE == "baseline"
+
+    monkeypatch.setenv("REPLAY_DIRECTION", "LONG")
+    monkeypatch.setenv("LONG_RESEARCH_PROFILE", "baseline")
+    importlib.reload(replay)

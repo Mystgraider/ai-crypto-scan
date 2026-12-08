@@ -54,6 +54,7 @@ from ai.signal_ranker            import AISignalRanker
 from ai.confidence_engine        import ConfidenceEngine
 from config                      import CONFIG
 from engines.direction_policy    import get_candidate_directions
+from engines.long_gate            import evaluate_long_setup
 
 
 def grade_score(score: float) -> str:
@@ -1017,6 +1018,38 @@ def main():
                     if rrce_execution_stage4 is not None:
                         _record_fate(symbol, direction, "RRCE_STAGE4_POST_LIVE_BLOCK", blocker="mtf")
                     continue
+
+                # Research-only asymmetric LONG gate; production default remains disabled.
+                if direction == "LONG" and CONFIG.get("long_setup_enabled", False):
+                    long_setup = evaluate_long_setup(
+                        df_1h=df_1h,
+                        df_4h=df_4h,
+                        df_15m=df_rrce_15m,
+                        live_price=price,
+                        symbol=symbol,
+                        rsi_floor=float(CONFIG.get("long_rsi_floor", 45.0)),
+                        rsi_ceiling=float(CONFIG.get("long_rsi_ceiling", 65.0)),
+                        rsi_4h_ceiling=float(CONFIG.get("long_rsi_4h_ceiling", 70.0)),
+                        min_adx_1h=float(CONFIG.get("long_min_adx_1h", 25.0)),
+                        min_adx_15m=float(CONFIG.get("long_min_adx_15m", 20.0)),
+                        max_atr_distance=float(CONFIG.get("long_max_atr_distance", 1.50)),
+                        rrce_stage1=(rrce_result or {}).get("stage1") if isinstance(rrce_result, dict) else None,
+                        rrce_stage2=(rrce_result or {}).get("stage2") if isinstance(rrce_result, dict) else None,
+                        require_rrce_stage1=bool(CONFIG.get("long_require_rrce_stage1", True)),
+                        require_rrce_stage2=bool(CONFIG.get("long_require_rrce_stage2", False)),
+                    )
+                    if not long_setup.get("valid"):
+                        skip["long_setup"] = skip.get("long_setup", 0) + 1
+                        _trace(
+                            symbol,
+                            "long_setup_block",
+                            direction=direction,
+                            setup=long_setup.get("setup"),
+                            reason=long_setup.get("reason"),
+                            checks=long_setup.get("checks"),
+                            metrics=long_setup.get("metrics"),
+                        )
+                        continue
 
                 quality_score = quality_engine.score(
                     rel_volume=rel_volume, rsi=rsi, direction=direction,
