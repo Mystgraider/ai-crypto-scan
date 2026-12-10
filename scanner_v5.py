@@ -55,6 +55,7 @@ from ai.confidence_engine        import ConfidenceEngine
 from config                      import CONFIG
 from engines.direction_policy    import get_candidate_directions
 from engines.long_gate            import evaluate_long_setup
+from engines.long_strategy_lab import evaluate_long_strategy
 
 
 def grade_score(score: float) -> str:
@@ -1049,6 +1050,20 @@ def main():
                             checks=long_setup.get("checks"),
                             metrics=long_setup.get("metrics"),
                         )
+                        continue
+
+                if direction == "LONG" and CONFIG.get("long_strategy_profile") in {"donchian_momentum", "breakout_retest"}:
+                    long_lab = evaluate_long_strategy(
+                        df_1h=df_1h,
+                        df_4h=df_4h,
+                        live_price=price,
+                        strategy=str(CONFIG["long_strategy_profile"]),
+                    )
+                    if not long_lab.get("valid"):
+                        skip["long_strategy_lab"] = skip.get("long_strategy_lab", 0) + 1
+                        _trace(symbol, "long_strategy_lab_block", direction=direction,
+                               setup=long_lab.get("setup"), reason=long_lab.get("reason"),
+                               checks=long_lab.get("checks"), metrics=long_lab.get("metrics"))
                         continue
 
                 quality_score = quality_engine.score(

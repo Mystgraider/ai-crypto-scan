@@ -23,6 +23,7 @@ CONFIG = {
 
     # Research-only LONG pullback/reclaim candidate; disabled in production.
     "long_setup_enabled": False,
+    "long_strategy_profile": "disabled",
     "long_rsi_floor": 45.0,
     "long_rsi_ceiling": 65.0,
     "long_rsi_4h_ceiling": 70.0,

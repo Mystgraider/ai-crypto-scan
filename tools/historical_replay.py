@@ -65,7 +65,7 @@ REPLAY_DIRECTION = os.getenv("REPLAY_DIRECTION", "LONG").strip().upper()
 if REPLAY_DIRECTION not in {"LONG", "SHORT", "BOTH"}:
     raise ValueError("REPLAY_DIRECTION must be LONG, SHORT, or BOTH")
 _LONG_RESEARCH_PROFILE = os.getenv("LONG_RESEARCH_PROFILE", "baseline").strip().lower()
-if _LONG_RESEARCH_PROFILE not in {"baseline", "strict_confirmation", "long_pullback_reclaim"}:
+if _LONG_RESEARCH_PROFILE not in {"baseline", "strict_confirmation", "long_pullback_reclaim", "donchian_momentum", "breakout_retest"}:
     raise ValueError("LONG_RESEARCH_PROFILE must be baseline, strict_confirmation, or long_pullback_reclaim")
 # The research profile is deliberately scoped to LONG replay. Reused test
 # environments and SHORT/BOTH runs must not inherit LONG-only behavior.
@@ -776,10 +776,13 @@ def run():
         "require_trend_gate": scanner.CONFIG.get("require_trend_gate"),
         "require_quality_engine": scanner.CONFIG.get("require_quality_engine"),
         "long_setup_enabled": scanner.CONFIG.get("long_setup_enabled", False),
+        "long_strategy_profile": scanner.CONFIG.get("long_strategy_profile", "disabled"),
     }
     if LONG_RESEARCH_PROFILE == "long_pullback_reclaim":
         # Enable only the isolated LONG entry gate; keep the shared RRCE/risk pipeline unchanged.
         scanner.CONFIG["long_setup_enabled"] = True
+    if LONG_RESEARCH_PROFILE in {"donchian_momentum", "breakout_retest"}:
+        scanner.CONFIG["long_strategy_profile"] = LONG_RESEARCH_PROFILE
     if LONG_RESEARCH_PROFILE == "strict_confirmation":
         # Research-only candidate: require direction-confirmed trend and the
         # existing QualityEngine hard/score gate. This never edits production config.
