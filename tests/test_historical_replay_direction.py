@@ -544,3 +544,25 @@ def test_long_pullback_reclaim_profile_is_supported_for_long_only(monkeypatch):
     monkeypatch.setenv("REPLAY_DIRECTION", "LONG")
     monkeypatch.setenv("LONG_RESEARCH_PROFILE", "baseline")
     importlib.reload(replay)
+
+
+def test_long_rrce_mode_is_scoped_to_long_replay(monkeypatch):
+    import importlib
+    import tools.historical_replay as replay
+
+    monkeypatch.setenv("REPLAY_DIRECTION", "LONG")
+    monkeypatch.setenv("LONG_RRCE_MODE", "off")
+    replay = importlib.reload(replay)
+    assert replay.LONG_RRCE_MODE == "off"
+
+    monkeypatch.setenv("REPLAY_DIRECTION", "SHORT")
+    replay = importlib.reload(replay)
+    assert replay.LONG_RRCE_MODE == "on"
+
+    monkeypatch.setenv("REPLAY_DIRECTION", "BOTH")
+    replay = importlib.reload(replay)
+    assert replay.LONG_RRCE_MODE == "on"
+
+    monkeypatch.setenv("REPLAY_DIRECTION", "LONG")
+    monkeypatch.setenv("LONG_RRCE_MODE", "on")
+    importlib.reload(replay)

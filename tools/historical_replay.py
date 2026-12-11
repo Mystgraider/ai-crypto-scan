@@ -66,12 +66,16 @@ if REPLAY_DIRECTION not in {"LONG", "SHORT", "BOTH"}:
     raise ValueError("REPLAY_DIRECTION must be LONG, SHORT, or BOTH")
 _LONG_RESEARCH_PROFILE = os.getenv("LONG_RESEARCH_PROFILE", "baseline").strip().lower()
 if _LONG_RESEARCH_PROFILE not in {"baseline", "strict_confirmation", "long_pullback_reclaim", "donchian_momentum", "breakout_retest"}:
-    raise ValueError("LONG_RESEARCH_PROFILE must be baseline, strict_confirmation, or long_pullback_reclaim")
+    raise ValueError("unsupported_LONG_RESEARCH_PROFILE")
+_LONG_RRCE_MODE = os.getenv("LONG_RRCE_MODE", "on").strip().lower()
+if _LONG_RRCE_MODE not in {"on", "off"}:
+    raise ValueError("LONG_RRCE_MODE must be on or off")
 # The research profile is deliberately scoped to LONG replay. Reused test
 # environments and SHORT/BOTH runs must not inherit LONG-only behavior.
 LONG_RESEARCH_PROFILE = (
     _LONG_RESEARCH_PROFILE if REPLAY_DIRECTION == "LONG" else "baseline"
 )
+LONG_RRCE_MODE = _LONG_RRCE_MODE if REPLAY_DIRECTION == "LONG" else "on"
 WARMUP_HOURS = 480 if REPLAY_DIRECTION == "LONG" else 120
 BINANCE = "https://fapi.binance.com/fapi/v1"
 BINANCE_DATA = "https://fapi.binance.com/futures/data"
@@ -777,10 +781,18 @@ def run():
         "require_quality_engine": scanner.CONFIG.get("require_quality_engine"),
         "long_setup_enabled": scanner.CONFIG.get("long_setup_enabled", False),
         "long_strategy_profile": scanner.CONFIG.get("long_strategy_profile", "disabled"),
+        "long_rrce_disabled": scanner.CONFIG.get("long_rrce_disabled", False),
+        "long_require_rrce_stage1": scanner.CONFIG.get("long_require_rrce_stage1", True),
+        "long_require_rrce_stage2": scanner.CONFIG.get("long_require_rrce_stage2", False),
     }
     if LONG_RESEARCH_PROFILE == "long_pullback_reclaim":
-        # Enable only the isolated LONG entry gate; keep the shared RRCE/risk pipeline unchanged.
         scanner.CONFIG["long_setup_enabled"] = True
+    if LONG_RRCE_MODE == "off":
+        # Research-only LONG ablation: remove RRCE gate, legacy bonus, and RRCE risk contract.
+        # Existing ATR fallback risk remains active; SHORT is unaffected.
+        scanner.CONFIG["long_rrce_disabled"] = True
+        scanner.CONFIG["long_require_rrce_stage1"] = False
+        scanner.CONFIG["long_require_rrce_stage2"] = False
     if LONG_RESEARCH_PROFILE in {"donchian_momentum", "breakout_retest"}:
         scanner.CONFIG["long_strategy_profile"] = LONG_RESEARCH_PROFILE
     if LONG_RESEARCH_PROFILE == "strict_confirmation":
@@ -948,6 +960,7 @@ def run():
             "symbols": SYMBOLS,
             "replay_direction": REPLAY_DIRECTION,
             "long_research_profile": LONG_RESEARCH_PROFILE,
+            "long_rrce_mode": LONG_RRCE_MODE,
             "timeframes": list(INTERVALS),
             "lookahead_policy": "future candles begin strictly after replay timestamp",
             "same_candle_conflict_policy": "SL first, matching SignalTracker",

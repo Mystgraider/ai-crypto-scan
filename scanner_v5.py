@@ -623,6 +623,7 @@ def main():
                         and len(df_1h) >= 20
                         and len(_df_rrce_15m) >= 20
                         and len(_df_rrce_5m) >= 20
+                        and not (direction == "LONG" and CONFIG.get("long_rrce_disabled", False))
                     ):
                         is_range_regime = btc_regime["regime"] == "RANGE"
                         active_rrce_engine = range_rrce_engine if is_range_regime else rrce_engine
