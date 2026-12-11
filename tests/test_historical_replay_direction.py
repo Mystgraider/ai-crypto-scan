@@ -566,3 +566,17 @@ def test_long_rrce_mode_is_scoped_to_long_replay(monkeypatch):
     monkeypatch.setenv("REPLAY_DIRECTION", "LONG")
     monkeypatch.setenv("LONG_RRCE_MODE", "on")
     importlib.reload(replay)
+
+
+def test_replay_windows_share_identical_anchor_across_all_matrix_offsets():
+    import pandas as pd
+    from tools.historical_replay import calculate_replay_window
+
+    anchor = pd.Timestamp("2026-12-12T08:00:00Z")
+    recent_start, recent_end = calculate_replay_window(anchor, 30, 35)
+    older_start, older_end = calculate_replay_window(anchor, 30, 65)
+
+    assert older_end == recent_start
+    assert older_start == recent_start - pd.Timedelta(days=30)
+    assert recent_end == anchor - pd.Timedelta(hours=1, days=35)
+    assert older_end == anchor - pd.Timedelta(hours=1, days=65)

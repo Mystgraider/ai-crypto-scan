@@ -801,8 +801,15 @@ def run():
         scanner.CONFIG["require_trend_gate"] = True
         scanner.CONFIG["require_quality_engine"] = True
 
-    now = pd.Timestamp.now(tz="UTC")
-    start, end = calculate_replay_window(now, DAYS, BACKTEST_END_OFFSET_DAYS)
+    anchor_value = os.getenv("BACKTEST_ANCHOR_UTC", "").strip()
+    if anchor_value:
+        anchor = pd.Timestamp(anchor_value)
+        if anchor.tzinfo is None:
+            raise ValueError("BACKTEST_ANCHOR_UTC_must_include_timezone")
+        anchor = anchor.tz_convert("UTC")
+    else:
+        anchor = pd.Timestamp.now(tz="UTC")
+    start, end = calculate_replay_window(anchor, DAYS, BACKTEST_END_OFFSET_DAYS)
 
     print(f"Historical replay: {start} -> {end} (days={DAYS}, end_offset_days={BACKTEST_END_OFFSET_DAYS})")
     store = load_store(start, end)

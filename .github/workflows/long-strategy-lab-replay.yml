@@ -21,7 +21,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  prepare:
+    name: Pin shared UTC replay anchor
+    runs-on: ubuntu-latest
+    outputs:
+      replay_anchor_utc: ${{ steps.anchor.outputs.replay_anchor_utc }}
+    steps:
+      - name: Generate one immutable UTC anchor for all matrix jobs
+        id: anchor
+        run: echo "replay_anchor_utc=$(date -u '+%Y-%m-%dT%H:00:00Z')" >> "$GITHUB_OUTPUT"
+
   replay:
+    needs: prepare
     name: ${{ matrix.strategy }} RRCE-${{ matrix.rrce }} (${{ matrix.chunk }})
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -30,18 +41,18 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { strategy: long_pullback_reclaim, rrce: on, chunk: older, end_offset_days: 65 }
-          - { strategy: long_pullback_reclaim, rrce: on, chunk: recent, end_offset_days: 35 }
-          - { strategy: long_pullback_reclaim, rrce: off, chunk: older, end_offset_days: 65 }
-          - { strategy: long_pullback_reclaim, rrce: off, chunk: recent, end_offset_days: 35 }
-          - { strategy: donchian_momentum, rrce: on, chunk: older, end_offset_days: 65 }
-          - { strategy: donchian_momentum, rrce: on, chunk: recent, end_offset_days: 35 }
-          - { strategy: donchian_momentum, rrce: off, chunk: older, end_offset_days: 65 }
-          - { strategy: donchian_momentum, rrce: off, chunk: recent, end_offset_days: 35 }
-          - { strategy: breakout_retest, rrce: on, chunk: older, end_offset_days: 65 }
-          - { strategy: breakout_retest, rrce: on, chunk: recent, end_offset_days: 35 }
-          - { strategy: breakout_retest, rrce: off, chunk: older, end_offset_days: 65 }
-          - { strategy: breakout_retest, rrce: off, chunk: recent, end_offset_days: 35 }
+          - { strategy: long_pullback_reclaim, rrce: "on", chunk: older, end_offset_days: 65 }
+          - { strategy: long_pullback_reclaim, rrce: "on", chunk: recent, end_offset_days: 35 }
+          - { strategy: long_pullback_reclaim, rrce: "off", chunk: older, end_offset_days: 65 }
+          - { strategy: long_pullback_reclaim, rrce: "off", chunk: recent, end_offset_days: 35 }
+          - { strategy: donchian_momentum, rrce: "on", chunk: older, end_offset_days: 65 }
+          - { strategy: donchian_momentum, rrce: "on", chunk: recent, end_offset_days: 35 }
+          - { strategy: donchian_momentum, rrce: "off", chunk: older, end_offset_days: 65 }
+          - { strategy: donchian_momentum, rrce: "off", chunk: recent, end_offset_days: 35 }
+          - { strategy: breakout_retest, rrce: "on", chunk: older, end_offset_days: 65 }
+          - { strategy: breakout_retest, rrce: "on", chunk: recent, end_offset_days: 35 }
+          - { strategy: breakout_retest, rrce: "off", chunk: older, end_offset_days: 65 }
+          - { strategy: breakout_retest, rrce: "off", chunk: recent, end_offset_days: 35 }
     env:
       PYTHONUNBUFFERED: "1"
       REPLAY_DIRECTION: "LONG"
@@ -49,6 +60,7 @@ jobs:
       LONG_RRCE_MODE: ${{ matrix.rrce }}
       BACKTEST_DAYS: "30"
       BACKTEST_END_OFFSET_DAYS: ${{ matrix.end_offset_days }}
+      BACKTEST_ANCHOR_UTC: ${{ needs.prepare.outputs.replay_anchor_utc }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
