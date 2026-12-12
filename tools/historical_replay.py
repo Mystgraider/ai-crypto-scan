@@ -65,13 +65,17 @@ REPLAY_DIRECTION = os.getenv("REPLAY_DIRECTION", "LONG").strip().upper()
 if REPLAY_DIRECTION not in {"LONG", "SHORT", "BOTH"}:
     raise ValueError("REPLAY_DIRECTION must be LONG, SHORT, or BOTH")
 _LONG_RESEARCH_PROFILE = os.getenv("LONG_RESEARCH_PROFILE", "baseline").strip().lower()
-if _LONG_RESEARCH_PROFILE not in {"baseline", "strict_confirmation", "long_pullback_reclaim"}:
-    raise ValueError("LONG_RESEARCH_PROFILE must be baseline, strict_confirmation, or long_pullback_reclaim")
+if _LONG_RESEARCH_PROFILE not in {"baseline", "strict_confirmation", "long_pullback_reclaim", "donchian_momentum", "breakout_retest"}:
+    raise ValueError("unsupported_LONG_RESEARCH_PROFILE")
+_LONG_RRCE_MODE = os.getenv("LONG_RRCE_MODE", "on").strip().lower()
+if _LONG_RRCE_MODE not in {"on", "off"}:
+    raise ValueError("LONG_RRCE_MODE must be on or off")
 # The research profile is deliberately scoped to LONG replay. Reused test
 # environments and SHORT/BOTH runs must not inherit LONG-only behavior.
 LONG_RESEARCH_PROFILE = (
     _LONG_RESEARCH_PROFILE if REPLAY_DIRECTION == "LONG" else "baseline"
 )
+LONG_RRCE_MODE = _LONG_RRCE_MODE if REPLAY_DIRECTION == "LONG" else "on"
 WARMUP_HOURS = 480 if REPLAY_DIRECTION == "LONG" else 120
 BINANCE = "https://fapi.binance.com/fapi/v1"
 BINANCE_DATA = "https://fapi.binance.com/futures/data"
@@ -776,18 +780,42 @@ def run():
         "require_trend_gate": scanner.CONFIG.get("require_trend_gate"),
         "require_quality_engine": scanner.CONFIG.get("require_quality_engine"),
         "long_setup_enabled": scanner.CONFIG.get("long_setup_enabled", False),
+        "long_strategy_profile": scanner.CONFIG.get("long_strategy_profile", "disabled"),
+        "long_rrce_disabled": scanner.CONFIG.get("long_rrce_disabled", False),
+        "long_require_rrce_stage1": scanner.CONFIG.get("long_require_rrce_stage1", True),
+        "long_require_rrce_stage2": scanner.CONFIG.get("long_require_rrce_stage2", False),
     }
     if LONG_RESEARCH_PROFILE == "long_pullback_reclaim":
-        # Enable only the isolated LONG entry gate; keep the shared RRCE/risk pipeline unchanged.
         scanner.CONFIG["long_setup_enabled"] = True
+    if LONG_RRCE_MODE == "off":
+        # Research-only LONG ablation: remove RRCE gate, legacy bonus, and RRCE risk contract.
+        # Existing ATR fallback risk remains active; SHORT is unaffected.
+        scanner.CONFIG["long_rrce_disabled"] = True
+        scanner.CONFIG["long_require_rrce_stage1"] = False
+        scanner.CONFIG["long_require_rrce_stage2"] = False
+    if LONG_RESEARCH_PROFILE in {"donchian_momentum", "breakout_retest"}:
+        scanner.CONFIG["long_strategy_profile"] = LONG_RESEARCH_PROFILE
     if LONG_RESEARCH_PROFILE == "strict_confirmation":
         # Research-only candidate: require direction-confirmed trend and the
         # existing QualityEngine hard/score gate. This never edits production config.
         scanner.CONFIG["require_trend_gate"] = True
         scanner.CONFIG["require_quality_engine"] = True
 
-    now = pd.Timestamp.now(tz="UTC")
-    start, end = calculate_replay_window(now, DAYS, BACKTEST_END_OFFSET_DAYS)
+    telemetry_enabled = os.getenv("LONG_RESEARCH_TELEMETRY", "0").strip() == "1"
+    telemetry_path = ROOT / "storage" / "long_candidate_funnel.jsonl"
+    telemetry_path.parent.mkdir(parents=True, exist_ok=True)
+    telemetry_path.unlink(missing_ok=True)
+    funnel_rows = []
+
+    anchor_value = os.getenv("BACKTEST_ANCHOR_UTC", "").strip()
+    if anchor_value:
+        anchor = pd.Timestamp(anchor_value)
+        if anchor.tzinfo is None:
+            raise ValueError("BACKTEST_ANCHOR_UTC_must_include_timezone")
+        anchor = anchor.tz_convert("UTC")
+    else:
+        anchor = pd.Timestamp.now(tz="UTC")
+    start, end = calculate_replay_window(anchor, DAYS, BACKTEST_END_OFFSET_DAYS)
 
     print(f"Historical replay: {start} -> {end} (days={DAYS}, end_offset_days={BACKTEST_END_OFFSET_DAYS})")
     store = load_store(start, end)
@@ -886,6 +914,14 @@ def run():
 
             print(f"\n=== replay {i}/{len(timeline)} @ {replay_time.isoformat()} ===")
             scanner.main()
+            if telemetry_enabled and telemetry_path.exists():
+                with telemetry_path.open("r", encoding="utf-8") as telemetry_file:
+                    telemetry_lines = telemetry_file.readlines()
+                if telemetry_lines:
+                    latest = json.loads(telemetry_lines[-1])
+                    latest["replay_time"] = replay_time.isoformat()
+                    funnel_rows.append(latest)
+                telemetry_path.unlink(missing_ok=True)
 
     finally:
         for name, value in original.items():
@@ -945,6 +981,7 @@ def run():
             "symbols": SYMBOLS,
             "replay_direction": REPLAY_DIRECTION,
             "long_research_profile": LONG_RESEARCH_PROFILE,
+            "long_rrce_mode": LONG_RRCE_MODE,
             "timeframes": list(INTERVALS),
             "lookahead_policy": "future candles begin strictly after replay timestamp",
             "same_candle_conflict_policy": "SL first, matching SignalTracker",
@@ -953,8 +990,11 @@ def run():
             "signal_telemetry_source": "scanner alert payload captured before save_signal; no production scanner changes",
             "production_code_modified": False,
             "harness_mode": "scanner_v5.main historical injection",
+            "candidate_funnel_enabled": telemetry_enabled,
+            "candidate_funnel_scans": len(funnel_rows),
         },
         "summary": summarize(results),
+        "candidate_funnel": funnel_rows,
         "results": results,
     }
     RESULTS.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")

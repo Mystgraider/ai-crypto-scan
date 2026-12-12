@@ -55,6 +55,7 @@ from ai.confidence_engine        import ConfidenceEngine
 from config                      import CONFIG
 from engines.direction_policy    import get_candidate_directions
 from engines.long_gate            import evaluate_long_setup
+from engines.long_strategy_lab import evaluate_long_strategy
 
 
 def grade_score(score: float) -> str:
@@ -265,8 +266,9 @@ def main():
 
     TRACE_SYMBOLS = {"ETH/USDT:USDT", "SOL/USDT:USDT", "BNB/USDT:USDT", "XRP/USDT:USDT", "LTC/USDT:USDT"}
     symbol_trace_log = []
+    _long_research_telemetry = __import__("os").getenv("LONG_RESEARCH_TELEMETRY", "").strip() == "1"
     def _trace(sym, stage, force=False, **extra):
-        if force or sym in TRACE_SYMBOLS:
+        if force or sym in TRACE_SYMBOLS or _long_research_telemetry:
             symbol_trace_log.append({"symbol": sym, "stage": stage, **extra})
     skip = {
         "cooldown": 0, "dated": 0, "btc": 0, "trend": 0,
@@ -622,6 +624,7 @@ def main():
                         and len(df_1h) >= 20
                         and len(_df_rrce_15m) >= 20
                         and len(_df_rrce_5m) >= 20
+                        and not (direction == "LONG" and CONFIG.get("long_rrce_disabled", False))
                     ):
                         is_range_regime = btc_regime["regime"] == "RANGE"
                         active_rrce_engine = range_rrce_engine if is_range_regime else rrce_engine
@@ -1051,6 +1054,20 @@ def main():
                         )
                         continue
 
+                if direction == "LONG" and CONFIG.get("long_strategy_profile") in {"donchian_momentum", "breakout_retest"}:
+                    long_lab = evaluate_long_strategy(
+                        df_1h=df_1h,
+                        df_4h=df_4h,
+                        live_price=price,
+                        strategy=str(CONFIG["long_strategy_profile"]),
+                    )
+                    if not long_lab.get("valid"):
+                        skip["long_strategy_lab"] = skip.get("long_strategy_lab", 0) + 1
+                        _trace(symbol, "long_strategy_lab_block", direction=direction,
+                               setup=long_lab.get("setup"), reason=long_lab.get("reason"),
+                               checks=long_lab.get("checks"), metrics=long_lab.get("metrics"))
+                        continue
+
                 quality_score = quality_engine.score(
                     rel_volume=rel_volume, rsi=rsi, direction=direction,
                     stoch_k=stoch_k, bb_pct_b=bb_pct_b, macd_hist=macd_hist,
@@ -1281,6 +1298,8 @@ def main():
             "rrce_watchlist_active": active_count(CONFIG["rrce_watchlist_hours"]),
             "rrce_shadow": _runtime_metrics["rrce_shadow"],
             "candidate_fate_counts_pre_ranking": dict(fate_counts),
+            "research_telemetry_enabled": _long_research_telemetry,
+            "symbol_trace_log": symbol_trace_log if _long_research_telemetry else [],
             "runtime": {
                 "scan_elapsed_sec": _runtime_metrics["scan_elapsed_sec"],
                 "symbols_attempted": _runtime_metrics["symbols_attempted"],
@@ -1299,6 +1318,9 @@ def main():
         debug_path = "storage/scan_debug_log.jsonl"
         with open(debug_path, "a") as f:
             f.write(_json.dumps(debug_row, default=str) + "\n")
+        if _long_research_telemetry:
+            with open("storage/long_candidate_funnel.jsonl", "a", encoding="utf-8") as f:
+                f.write(_json.dumps(debug_row, default=str) + "\n")
     except Exception as _e:
         print(f"      ⚠️  debug log write failed: {_e}")
 

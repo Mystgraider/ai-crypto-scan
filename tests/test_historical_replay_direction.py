@@ -544,3 +544,67 @@ def test_long_pullback_reclaim_profile_is_supported_for_long_only(monkeypatch):
     monkeypatch.setenv("REPLAY_DIRECTION", "LONG")
     monkeypatch.setenv("LONG_RESEARCH_PROFILE", "baseline")
     importlib.reload(replay)
+
+
+def test_long_rrce_mode_is_scoped_to_long_replay(monkeypatch):
+    import importlib
+    import tools.historical_replay as replay
+
+    monkeypatch.setenv("REPLAY_DIRECTION", "LONG")
+    monkeypatch.setenv("LONG_RRCE_MODE", "off")
+    replay = importlib.reload(replay)
+    assert replay.LONG_RRCE_MODE == "off"
+
+    monkeypatch.setenv("REPLAY_DIRECTION", "SHORT")
+    replay = importlib.reload(replay)
+    assert replay.LONG_RRCE_MODE == "on"
+
+    monkeypatch.setenv("REPLAY_DIRECTION", "BOTH")
+    replay = importlib.reload(replay)
+    assert replay.LONG_RRCE_MODE == "on"
+
+    monkeypatch.setenv("REPLAY_DIRECTION", "LONG")
+    monkeypatch.setenv("LONG_RRCE_MODE", "on")
+    importlib.reload(replay)
+
+
+def test_replay_windows_share_identical_anchor_across_all_matrix_offsets():
+    import pandas as pd
+    from tools.historical_replay import calculate_replay_window
+
+    anchor = pd.Timestamp("2026-12-12T08:00:00Z")
+    recent_start, recent_end = calculate_replay_window(anchor, 30, 35)
+    older_start, older_end = calculate_replay_window(anchor, 30, 65)
+
+    assert older_end == recent_start
+    assert older_start == recent_start - pd.Timedelta(days=30)
+    assert recent_end == anchor - pd.Timedelta(hours=1, days=35)
+    assert older_end == anchor - pd.Timedelta(hours=1, days=65)
+
+
+def test_merge_replay_chunks_supports_three_contiguous_30d_windows_and_funnel():
+    import pandas as pd
+    from tools.merge_replay_chunks import combine_payloads
+
+    anchor = pd.Timestamp("2026-12-12T08:00:00Z")
+    payloads = []
+    for offset in (95, 65, 35):
+        end = anchor.floor("h") - pd.Timedelta(hours=1, days=offset)
+        start = end - pd.Timedelta(days=30)
+        payloads.append({
+            "metadata": {
+                "replay_direction": "LONG",
+                "days": 30,
+                "end_offset_days": offset,
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+            },
+            "candidate_funnel": [{"replay_time": start.isoformat(), "candidate_fate_counts_pre_ranking": {}}],
+            "results": [],
+        })
+
+    combined = combine_payloads(payloads)
+    assert combined["metadata"]["days"] == 90
+    assert len(combined["metadata"]["chunks"]) == 3
+    assert combined["metadata"]["candidate_funnel_scans"] == 3
+    assert len(combined["candidate_funnel"]) == 3

@@ -1,0 +1,155 @@
+name: LONG Strategy 90-Day Failure Audit Replay
+
+on:
+  pull_request:
+    paths:
+      - "scanner_v5.py"
+      - "config.py"
+      - "engines/long_gate.py"
+      - "engines/long_strategy_lab.py"
+      - "tools/historical_replay.py"
+      - "tools/merge_replay_chunks.py"
+      - "tests/test_long_strategy_lab.py"
+      - "tests/test_historical_replay_direction.py"
+      - ".github/workflows/long-strategy-lab-replay.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: long-strategy-rrce-ablation
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    name: Pin shared UTC replay anchor
+    runs-on: ubuntu-latest
+    outputs:
+      replay_anchor_utc: ${{ steps.anchor.outputs.replay_anchor_utc }}
+    steps:
+      - name: Generate one immutable UTC anchor for all matrix jobs
+        id: anchor
+        run: echo "replay_anchor_utc=$(date -u '+%Y-%m-%dT%H:00:00Z')" >> "$GITHUB_OUTPUT"
+
+  replay:
+    needs: prepare
+    name: ${{ matrix.strategy }} RRCE-${{ matrix.rrce }} (${{ matrix.chunk }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { strategy: long_pullback_reclaim, rrce: "on", chunk: oldest, end_offset_days: 95 }
+          - { strategy: long_pullback_reclaim, rrce: "on", chunk: middle, end_offset_days: 65 }
+          - { strategy: long_pullback_reclaim, rrce: "on", chunk: recent, end_offset_days: 35 }
+          - { strategy: long_pullback_reclaim, rrce: "off", chunk: oldest, end_offset_days: 95 }
+          - { strategy: long_pullback_reclaim, rrce: "off", chunk: middle, end_offset_days: 65 }
+          - { strategy: long_pullback_reclaim, rrce: "off", chunk: recent, end_offset_days: 35 }
+          - { strategy: donchian_momentum, rrce: "on", chunk: oldest, end_offset_days: 95 }
+          - { strategy: donchian_momentum, rrce: "on", chunk: middle, end_offset_days: 65 }
+          - { strategy: donchian_momentum, rrce: "on", chunk: recent, end_offset_days: 35 }
+          - { strategy: donchian_momentum, rrce: "off", chunk: oldest, end_offset_days: 95 }
+          - { strategy: donchian_momentum, rrce: "off", chunk: middle, end_offset_days: 65 }
+          - { strategy: donchian_momentum, rrce: "off", chunk: recent, end_offset_days: 35 }
+          - { strategy: breakout_retest, rrce: "on", chunk: oldest, end_offset_days: 95 }
+          - { strategy: breakout_retest, rrce: "on", chunk: middle, end_offset_days: 65 }
+          - { strategy: breakout_retest, rrce: "on", chunk: recent, end_offset_days: 35 }
+          - { strategy: breakout_retest, rrce: "off", chunk: oldest, end_offset_days: 95 }
+          - { strategy: breakout_retest, rrce: "off", chunk: middle, end_offset_days: 65 }
+          - { strategy: breakout_retest, rrce: "off", chunk: recent, end_offset_days: 35 }
+    env:
+      PYTHONUNBUFFERED: "1"
+      REPLAY_DIRECTION: "LONG"
+      LONG_RESEARCH_PROFILE: ${{ matrix.strategy }}
+      LONG_RRCE_MODE: ${{ matrix.rrce }}
+      LONG_RESEARCH_TELEMETRY: "1"
+      BACKTEST_DAYS: "30"
+      BACKTEST_END_OFFSET_DAYS: ${{ matrix.end_offset_days }}
+      BACKTEST_ANCHOR_UTC: ${{ needs.prepare.outputs.replay_anchor_utc }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run strategy, RRCE isolation, and replay boundary tests
+        run: python -m pytest -q tests/test_long_strategy_lab.py tests/test_long_gate.py tests/test_historical_replay_direction.py
+      - name: Run isolated 30-day LONG replay chunk
+        run: |
+          set -o pipefail
+          python tools/historical_replay.py 2>&1 | tee long_strategy_rrce_lab.log
+      - name: Upload replay chunk
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: long-lab-${{ matrix.strategy }}-rrce-${{ matrix.rrce }}-${{ matrix.chunk }}-30d
+          path: |
+            backtest_results.json
+            long_strategy_rrce_lab.log
+          if-no-files-found: warn
+          retention-days: 30
+
+  aggregate:
+    name: Aggregate six 90-day strategy/RRCE comparisons
+    runs-on: ubuntu-latest
+    needs: replay
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Download Pullback/Reclaim RRCE ON
+        uses: actions/download-artifact@v4
+        with:
+          pattern: long-lab-long_pullback_reclaim-rrce-on-*-30d
+          path: pullback_on
+      - run: python tools/merge_replay_chunks.py --input-dir pullback_on --output long_pullback_reclaim_rrce_on_90d.json
+      - name: Download Pullback/Reclaim RRCE OFF
+        uses: actions/download-artifact@v4
+        with:
+          pattern: long-lab-long_pullback_reclaim-rrce-off-*-30d
+          path: pullback_off
+      - run: python tools/merge_replay_chunks.py --input-dir pullback_off --output long_pullback_reclaim_rrce_off_90d.json
+      - name: Download Donchian RRCE ON
+        uses: actions/download-artifact@v4
+        with:
+          pattern: long-lab-donchian_momentum-rrce-on-*-30d
+          path: donchian_on
+      - run: python tools/merge_replay_chunks.py --input-dir donchian_on --output long_donchian_momentum_rrce_on_90d.json
+      - name: Download Donchian RRCE OFF
+        uses: actions/download-artifact@v4
+        with:
+          pattern: long-lab-donchian_momentum-rrce-off-*-30d
+          path: donchian_off
+      - run: python tools/merge_replay_chunks.py --input-dir donchian_off --output long_donchian_momentum_rrce_off_90d.json
+      - name: Download Breakout Retest RRCE ON
+        uses: actions/download-artifact@v4
+        with:
+          pattern: long-lab-breakout_retest-rrce-on-*-30d
+          path: breakout_on
+      - run: python tools/merge_replay_chunks.py --input-dir breakout_on --output long_breakout_retest_rrce_on_90d.json
+      - name: Download Breakout Retest RRCE OFF
+        uses: actions/download-artifact@v4
+        with:
+          pattern: long-lab-breakout_retest-rrce-off-*-30d
+          path: breakout_off
+      - run: python tools/merge_replay_chunks.py --input-dir breakout_off --output long_breakout_retest_rrce_off_90d.json
+      - name: Validate 90-day telemetry and candidate funnel presence
+        run: |
+          python -c 'import json,pathlib; fs=list(pathlib.Path(".").glob("*_90d.json")); assert len(fs)==6; [(_ for _ in ()).throw(AssertionError(str(p))) if (lambda x: x["metadata"]["days"] != 90 or x["metadata"]["candidate_funnel_scans"] <= 0 or len(x.get("candidate_funnel", [])) != x["metadata"]["candidate_funnel_scans"])(json.loads(p.read_text())) else None for p in fs]; print("PASS: six 90-day outputs include candidate funnel telemetry")'
+      - name: Upload 90-day comparison artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: long-strategy-rrce-failure-audit-90d
+          path: "*_90d.json"
+          retention-days: 30
