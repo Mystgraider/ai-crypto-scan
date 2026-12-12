@@ -85,8 +85,8 @@ def main() -> None:
     parser.add_argument("--output", default="backtest_results_60d.json")
     args = parser.parse_args()
     files = sorted(Path(args.input_dir).glob("*/backtest_results.json"))
-    if len(files) != 2:
-        raise SystemExit(f"expected_two_chunk_result_files_found_{len(files)}")
+    if len(files) not in {2, 3}:
+        raise SystemExit(f"expected_two_or_three_chunk_result_files_found_{len(files)}")
     payloads = [json.loads(path.read_text(encoding="utf-8")) for path in files]
     combined = combine_payloads(payloads)
     Path(args.output).write_text(json.dumps(combined, indent=2, default=str), encoding="utf-8")
