@@ -1,4 +1,4 @@
-name: LONG Strategy RRCE Ablation Research Replay
+name: LONG Strategy 90-Day Failure Audit Replay
 
 on:
   pull_request:
@@ -41,23 +41,30 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { strategy: long_pullback_reclaim, rrce: "on", chunk: older, end_offset_days: 65 }
+          - { strategy: long_pullback_reclaim, rrce: "on", chunk: oldest, end_offset_days: 95 }
+          - { strategy: long_pullback_reclaim, rrce: "on", chunk: middle, end_offset_days: 65 }
           - { strategy: long_pullback_reclaim, rrce: "on", chunk: recent, end_offset_days: 35 }
-          - { strategy: long_pullback_reclaim, rrce: "off", chunk: older, end_offset_days: 65 }
+          - { strategy: long_pullback_reclaim, rrce: "off", chunk: oldest, end_offset_days: 95 }
+          - { strategy: long_pullback_reclaim, rrce: "off", chunk: middle, end_offset_days: 65 }
           - { strategy: long_pullback_reclaim, rrce: "off", chunk: recent, end_offset_days: 35 }
-          - { strategy: donchian_momentum, rrce: "on", chunk: older, end_offset_days: 65 }
+          - { strategy: donchian_momentum, rrce: "on", chunk: oldest, end_offset_days: 95 }
+          - { strategy: donchian_momentum, rrce: "on", chunk: middle, end_offset_days: 65 }
           - { strategy: donchian_momentum, rrce: "on", chunk: recent, end_offset_days: 35 }
-          - { strategy: donchian_momentum, rrce: "off", chunk: older, end_offset_days: 65 }
+          - { strategy: donchian_momentum, rrce: "off", chunk: oldest, end_offset_days: 95 }
+          - { strategy: donchian_momentum, rrce: "off", chunk: middle, end_offset_days: 65 }
           - { strategy: donchian_momentum, rrce: "off", chunk: recent, end_offset_days: 35 }
-          - { strategy: breakout_retest, rrce: "on", chunk: older, end_offset_days: 65 }
+          - { strategy: breakout_retest, rrce: "on", chunk: oldest, end_offset_days: 95 }
+          - { strategy: breakout_retest, rrce: "on", chunk: middle, end_offset_days: 65 }
           - { strategy: breakout_retest, rrce: "on", chunk: recent, end_offset_days: 35 }
-          - { strategy: breakout_retest, rrce: "off", chunk: older, end_offset_days: 65 }
+          - { strategy: breakout_retest, rrce: "off", chunk: oldest, end_offset_days: 95 }
+          - { strategy: breakout_retest, rrce: "off", chunk: middle, end_offset_days: 65 }
           - { strategy: breakout_retest, rrce: "off", chunk: recent, end_offset_days: 35 }
     env:
       PYTHONUNBUFFERED: "1"
       REPLAY_DIRECTION: "LONG"
       LONG_RESEARCH_PROFILE: ${{ matrix.strategy }}
       LONG_RRCE_MODE: ${{ matrix.rrce }}
+      LONG_RESEARCH_TELEMETRY: "1"
       BACKTEST_DAYS: "30"
       BACKTEST_END_OFFSET_DAYS: ${{ matrix.end_offset_days }}
       BACKTEST_ANCHOR_UTC: ${{ needs.prepare.outputs.replay_anchor_utc }}
@@ -89,7 +96,7 @@ jobs:
           retention-days: 30
 
   aggregate:
-    name: Aggregate six 60-day strategy/RRCE comparisons
+    name: Aggregate six 90-day strategy/RRCE comparisons
     runs-on: ubuntu-latest
     needs: replay
     timeout-minutes: 45
@@ -105,40 +112,43 @@ jobs:
         with:
           pattern: long-lab-long_pullback_reclaim-rrce-on-*-30d
           path: pullback_on
-      - run: python tools/merge_replay_chunks.py --input-dir pullback_on --output long_pullback_reclaim_rrce_on_60d.json
+      - run: python tools/merge_replay_chunks.py --input-dir pullback_on --output long_pullback_reclaim_rrce_on_90d.json
       - name: Download Pullback/Reclaim RRCE OFF
         uses: actions/download-artifact@v4
         with:
           pattern: long-lab-long_pullback_reclaim-rrce-off-*-30d
           path: pullback_off
-      - run: python tools/merge_replay_chunks.py --input-dir pullback_off --output long_pullback_reclaim_rrce_off_60d.json
+      - run: python tools/merge_replay_chunks.py --input-dir pullback_off --output long_pullback_reclaim_rrce_off_90d.json
       - name: Download Donchian RRCE ON
         uses: actions/download-artifact@v4
         with:
           pattern: long-lab-donchian_momentum-rrce-on-*-30d
           path: donchian_on
-      - run: python tools/merge_replay_chunks.py --input-dir donchian_on --output long_donchian_momentum_rrce_on_60d.json
+      - run: python tools/merge_replay_chunks.py --input-dir donchian_on --output long_donchian_momentum_rrce_on_90d.json
       - name: Download Donchian RRCE OFF
         uses: actions/download-artifact@v4
         with:
           pattern: long-lab-donchian_momentum-rrce-off-*-30d
           path: donchian_off
-      - run: python tools/merge_replay_chunks.py --input-dir donchian_off --output long_donchian_momentum_rrce_off_60d.json
+      - run: python tools/merge_replay_chunks.py --input-dir donchian_off --output long_donchian_momentum_rrce_off_90d.json
       - name: Download Breakout Retest RRCE ON
         uses: actions/download-artifact@v4
         with:
           pattern: long-lab-breakout_retest-rrce-on-*-30d
           path: breakout_on
-      - run: python tools/merge_replay_chunks.py --input-dir breakout_on --output long_breakout_retest_rrce_on_60d.json
+      - run: python tools/merge_replay_chunks.py --input-dir breakout_on --output long_breakout_retest_rrce_on_90d.json
       - name: Download Breakout Retest RRCE OFF
         uses: actions/download-artifact@v4
         with:
           pattern: long-lab-breakout_retest-rrce-off-*-30d
           path: breakout_off
-      - run: python tools/merge_replay_chunks.py --input-dir breakout_off --output long_breakout_retest_rrce_off_60d.json
-      - name: Upload 60-day comparison artifacts
+      - run: python tools/merge_replay_chunks.py --input-dir breakout_off --output long_breakout_retest_rrce_off_90d.json
+      - name: Validate 90-day telemetry and candidate funnel presence
+        run: |
+          python -c 'import json,pathlib; fs=list(pathlib.Path(".").glob("*_90d.json")); assert len(fs)==6; [(_ for _ in ()).throw(AssertionError(str(p))) if (lambda x: x["metadata"]["days"] != 90 or x["metadata"]["candidate_funnel_scans"] <= 0 or len(x.get("candidate_funnel", [])) != x["metadata"]["candidate_funnel_scans"])(json.loads(p.read_text())) else None for p in fs]; print("PASS: six 90-day outputs include candidate funnel telemetry")'
+      - name: Upload 90-day comparison artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: long-strategy-rrce-ablation-60d
-          path: "*_60d.json"
+          name: long-strategy-rrce-failure-audit-90d
+          path: "*_90d.json"
           retention-days: 30

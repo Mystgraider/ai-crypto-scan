@@ -266,8 +266,9 @@ def main():
 
     TRACE_SYMBOLS = {"ETH/USDT:USDT", "SOL/USDT:USDT", "BNB/USDT:USDT", "XRP/USDT:USDT", "LTC/USDT:USDT"}
     symbol_trace_log = []
+    _long_research_telemetry = __import__("os").getenv("LONG_RESEARCH_TELEMETRY", "").strip() == "1"
     def _trace(sym, stage, force=False, **extra):
-        if force or sym in TRACE_SYMBOLS:
+        if force or sym in TRACE_SYMBOLS or _long_research_telemetry:
             symbol_trace_log.append({"symbol": sym, "stage": stage, **extra})
     skip = {
         "cooldown": 0, "dated": 0, "btc": 0, "trend": 0,
@@ -1297,6 +1298,8 @@ def main():
             "rrce_watchlist_active": active_count(CONFIG["rrce_watchlist_hours"]),
             "rrce_shadow": _runtime_metrics["rrce_shadow"],
             "candidate_fate_counts_pre_ranking": dict(fate_counts),
+            "research_telemetry_enabled": _long_research_telemetry,
+            "symbol_trace_log": symbol_trace_log if _long_research_telemetry else [],
             "runtime": {
                 "scan_elapsed_sec": _runtime_metrics["scan_elapsed_sec"],
                 "symbols_attempted": _runtime_metrics["symbols_attempted"],
@@ -1315,6 +1318,9 @@ def main():
         debug_path = "storage/scan_debug_log.jsonl"
         with open(debug_path, "a") as f:
             f.write(_json.dumps(debug_row, default=str) + "\n")
+        if _long_research_telemetry:
+            with open("storage/long_candidate_funnel.jsonl", "a", encoding="utf-8") as f:
+                f.write(_json.dumps(debug_row, default=str) + "\n")
     except Exception as _e:
         print(f"      ⚠️  debug log write failed: {_e}")
 

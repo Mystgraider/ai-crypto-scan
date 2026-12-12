@@ -580,3 +580,31 @@ def test_replay_windows_share_identical_anchor_across_all_matrix_offsets():
     assert older_start == recent_start - pd.Timedelta(days=30)
     assert recent_end == anchor - pd.Timedelta(hours=1, days=35)
     assert older_end == anchor - pd.Timedelta(hours=1, days=65)
+
+
+def test_merge_replay_chunks_supports_three_contiguous_30d_windows_and_funnel():
+    import pandas as pd
+    from tools.merge_replay_chunks import combine_payloads
+
+    anchor = pd.Timestamp("2026-12-12T08:00:00Z")
+    payloads = []
+    for offset in (95, 65, 35):
+        end = anchor.floor("h") - pd.Timedelta(hours=1, days=offset)
+        start = end - pd.Timedelta(days=30)
+        payloads.append({
+            "metadata": {
+                "replay_direction": "LONG",
+                "days": 30,
+                "end_offset_days": offset,
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+            },
+            "candidate_funnel": [{"replay_time": start.isoformat(), "candidate_fate_counts_pre_ranking": {}}],
+            "results": [],
+        })
+
+    combined = combine_payloads(payloads)
+    assert combined["metadata"]["days"] == 90
+    assert len(combined["metadata"]["chunks"]) == 3
+    assert combined["metadata"]["candidate_funnel_scans"] == 3
+    assert len(combined["candidate_funnel"]) == 3

@@ -801,6 +801,12 @@ def run():
         scanner.CONFIG["require_trend_gate"] = True
         scanner.CONFIG["require_quality_engine"] = True
 
+    telemetry_enabled = os.getenv("LONG_RESEARCH_TELEMETRY", "0").strip() == "1"
+    telemetry_path = ROOT / "storage" / "long_candidate_funnel.jsonl"
+    telemetry_path.parent.mkdir(parents=True, exist_ok=True)
+    telemetry_path.unlink(missing_ok=True)
+    funnel_rows = []
+
     anchor_value = os.getenv("BACKTEST_ANCHOR_UTC", "").strip()
     if anchor_value:
         anchor = pd.Timestamp(anchor_value)
@@ -908,6 +914,14 @@ def run():
 
             print(f"\n=== replay {i}/{len(timeline)} @ {replay_time.isoformat()} ===")
             scanner.main()
+            if telemetry_enabled and telemetry_path.exists():
+                with telemetry_path.open("r", encoding="utf-8") as telemetry_file:
+                    telemetry_lines = telemetry_file.readlines()
+                if telemetry_lines:
+                    latest = json.loads(telemetry_lines[-1])
+                    latest["replay_time"] = replay_time.isoformat()
+                    funnel_rows.append(latest)
+                telemetry_path.unlink(missing_ok=True)
 
     finally:
         for name, value in original.items():
@@ -976,8 +990,11 @@ def run():
             "signal_telemetry_source": "scanner alert payload captured before save_signal; no production scanner changes",
             "production_code_modified": False,
             "harness_mode": "scanner_v5.main historical injection",
+            "candidate_funnel_enabled": telemetry_enabled,
+            "candidate_funnel_scans": len(funnel_rows),
         },
         "summary": summarize(results),
+        "candidate_funnel": funnel_rows,
         "results": results,
     }
     RESULTS.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
