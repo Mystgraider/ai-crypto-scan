@@ -8,6 +8,7 @@ on:
       - "engines/long_gate.py"
       - "engines/long_strategy_lab.py"
       - "tools/historical_replay.py"
+      - "tools/merge_replay_chunks.py"
       - "tests/test_long_strategy_lab.py"
       - "tests/test_historical_replay_direction.py"
       - ".github/workflows/long-strategy-lab-replay.yml"
