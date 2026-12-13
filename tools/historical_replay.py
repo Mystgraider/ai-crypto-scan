@@ -62,7 +62,7 @@ DAYS = int(os.getenv("BACKTEST_DAYS", "7"))
 REPLAY_DIRECTION = os.getenv("REPLAY_DIRECTION", "LONG").strip().upper()
 if REPLAY_DIRECTION not in {"LONG", "SHORT", "BOTH"}:
     raise ValueError("REPLAY_DIRECTION must be LONG, SHORT, or BOTH")
-WARMUP_HOURS = 120
+WARMUP_HOURS = 480 if REPLAY_DIRECTION == "LONG" else 120
 BINANCE = "https://fapi.binance.com/fapi/v1"
 BINANCE_DATA = "https://fapi.binance.com/futures/data"
 
@@ -310,11 +310,59 @@ class ReplayMarketLoader:
         self.exchange = ReplayExchange(store)
 
     def _frame(self, symbol: str, timeframe: str, limit: int | None):
-        df = self.store.candles[(symbol, timeframe)]
-        df = df[df["timestamp"] + INTERVAL_DELTAS[timeframe] <= self.store.end]
+        source = self.store.candles[(symbol, timeframe)]
+        completed = source[
+            source["timestamp"] + INTERVAL_DELTAS[timeframe] <= self.store.end
+        ].copy()
+        if completed.empty:
+            raise RuntimeError(f"no_completed_{timeframe}_candles:{symbol}")
+
+        last_completed_close = float(completed.iloc[-1]["close"])
+        live_timestamp = self.store.end
+        live_open = last_completed_close
+        live_high = last_completed_close
+        live_low = last_completed_close
+        live_close = last_completed_close
+        live_volume = 0.0
+
+        if timeframe == "4h":
+            live_timestamp = self.store.end.floor("4h")
+            partial_1h = self.store.candles[(symbol, "1h")]
+            partial_1h = partial_1h[
+                (partial_1h["timestamp"] >= live_timestamp)
+                & (
+                    partial_1h["timestamp"] + INTERVAL_DELTAS["1h"]
+                    <= self.store.end
+                )
+            ]
+            if not partial_1h.empty:
+                live_open = float(partial_1h.iloc[0]["open"])
+                live_high = float(partial_1h["high"].max())
+                live_low = float(partial_1h["low"].min())
+                live_close = float(partial_1h.iloc[-1]["close"])
+                live_volume = float(partial_1h["volume"].sum())
+            elif self.store.end != live_timestamp:
+                raise RuntimeError(
+                    f"missing_partial_1h_data_for_4h_candle:{symbol}:{self.store.end}"
+                )
+
+        live = pd.DataFrame(
+            [{
+                "timestamp": live_timestamp,
+                "open": live_open,
+                "high": live_high,
+                "low": live_low,
+                "close": live_close,
+                "volume": live_volume,
+            }],
+            columns=["timestamp", "open", "high", "low", "close", "volume"],
+        )
+
+        # Exchange OHLCV limits include the currently-forming candle. Keep
+        # limit-1 completed candles and append exactly one causal live row.
         if limit is not None:
-            df = df.tail(int(limit))
-        return df.copy(deep=True).reset_index(drop=True)
+            completed = completed.tail(max(0, int(limit) - 1))
+        return pd.concat([completed, live], ignore_index=True).reset_index(drop=True)
 
     def get_ohlcv(self, symbol: str, timeframe: str = None, limit: int = None):
         return self._frame(symbol, timeframe or "1h", limit)
@@ -398,7 +446,8 @@ def historical_outcome(signal: dict, future_5m: pd.DataFrame, expiry_hours: int 
 
         if direction == "LONG":
             if low <= current_sl:
-                return {"status": "SL_HIT", "event_time": candle["timestamp"].isoformat(), "milestones": milestones}
+                stop_status = "BE_STOP_HIT" if milestones and current_sl == entry else "SL_HIT"
+                return {"status": stop_status, "event_time": candle["timestamp"].isoformat(), "milestones": milestones}
             if status == "OPEN":
                 if high >= tp3:
                     return {"status": "TP3_HIT", "event_time": candle["timestamp"].isoformat(), "milestones": milestones}
@@ -422,7 +471,8 @@ def historical_outcome(signal: dict, future_5m: pd.DataFrame, expiry_hours: int 
                 return {"status": "TP3_HIT", "event_time": candle["timestamp"].isoformat(), "milestones": milestones}
         else:
             if high >= current_sl:
-                return {"status": "SL_HIT", "event_time": candle["timestamp"].isoformat(), "milestones": milestones}
+                stop_status = "BE_STOP_HIT" if milestones and current_sl == entry else "SL_HIT"
+                return {"status": stop_status, "event_time": candle["timestamp"].isoformat(), "milestones": milestones}
             if status == "OPEN":
                 if low <= tp3:
                     return {"status": "TP3_HIT", "event_time": candle["timestamp"].isoformat(), "milestones": milestones}
@@ -469,27 +519,42 @@ def load_store(start: pd.Timestamp, end: pd.Timestamp) -> HistoricalStore:
 
 
 def summarize(rows: list[dict]) -> dict:
-    resolved = [r for r in rows if r["outcome"] in {"TP1_HIT", "TP2_HIT", "TP3_HIT", "SL_HIT"}]
-    tp = [r for r in resolved if r["outcome"].startswith("TP")]
-    sl = [r for r in resolved if r["outcome"] == "SL_HIT"]
+    terminal = [r for r in rows if r["outcome"] in {"TP3_HIT", "SL_HIT", "BE_STOP_HIT"}]
+    tp3 = [r for r in terminal if r["outcome"] == "TP3_HIT"]
+    initial_sl = [r for r in terminal if r["outcome"] == "SL_HIT"]
+    breakeven = [r for r in terminal if r["outcome"] == "BE_STOP_HIT"]
+    tp1_touched = [r for r in rows if "TP1" in r.get("milestones", [])]
+    tp2_touched = [r for r in rows if "TP2" in r.get("milestones", [])]
     by_rrce = {}
     for r in rows:
         bucket = r["rrce_status"]
-        by_rrce.setdefault(bucket, {"signals": 0, "tp": 0, "sl": 0, "resolved": 0})
-        by_rrce[bucket]["signals"] += 1
-        if r["outcome"] in {"TP1_HIT", "TP2_HIT", "TP3_HIT"}:
-            by_rrce[bucket]["tp"] += 1
-            by_rrce[bucket]["resolved"] += 1
+        by_rrce.setdefault(bucket, {
+            "signals": 0, "tp3": 0, "initial_sl": 0, "breakeven_exit": 0,
+            "tp1_touched": 0, "tp2_touched": 0, "resolved": 0,
+        })
+        item = by_rrce[bucket]
+        item["signals"] += 1
+        item["tp1_touched"] += int("TP1" in r.get("milestones", []))
+        item["tp2_touched"] += int("TP2" in r.get("milestones", []))
+        if r["outcome"] == "TP3_HIT":
+            item["tp3"] += 1
+            item["resolved"] += 1
         elif r["outcome"] == "SL_HIT":
-            by_rrce[bucket]["sl"] += 1
-            by_rrce[bucket]["resolved"] += 1
+            item["initial_sl"] += 1
+            item["resolved"] += 1
+        elif r["outcome"] == "BE_STOP_HIT":
+            item["breakeven_exit"] += 1
+            item["resolved"] += 1
 
     return {
         "signals": len(rows),
-        "resolved": len(resolved),
-        "tp": len(tp),
-        "sl": len(sl),
-        "tp_vs_sl_pct": round(100 * len(tp) / (len(tp) + len(sl)), 2) if tp or sl else None,
+        "resolved": len(terminal),
+        "tp3": len(tp3),
+        "initial_sl": len(initial_sl),
+        "breakeven_exit": len(breakeven),
+        "tp1_touched": len(tp1_touched),
+        "tp2_touched": len(tp2_touched),
+        "tp3_vs_initial_sl_pct": round(100 * len(tp3) / (len(tp3) + len(initial_sl)), 2) if tp3 or initial_sl else None,
         "by_rrce_status": by_rrce,
     }
 

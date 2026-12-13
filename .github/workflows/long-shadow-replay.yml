@@ -6,6 +6,11 @@ on:
       - main
     paths:
       - ".github/workflows/long-shadow-replay.yml"
+  pull_request:
+    paths:
+      - ".github/workflows/long-shadow-replay.yml"
+      - "tools/historical_replay.py"
+      - "tests/test_historical_replay_direction.py"
   workflow_dispatch:
     inputs:
       days:
@@ -23,7 +28,7 @@ permissions:
 
 concurrency:
   group: long-shadow-replay
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   replay:
