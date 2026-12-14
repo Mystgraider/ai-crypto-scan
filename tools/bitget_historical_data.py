@@ -35,7 +35,7 @@ class BitgetHistoricalData:
         return pd.to_datetime(int(ms), unit="ms", utc=True)
 
     @staticmethod
-    def _require_range(frame, start_ms, end_ms, label, interval=None):
+    def _require_range(frame, start_ms, end_ms, label, interval=None, start_tolerance=None):
         if frame.empty:
             raise RuntimeError(f"empty_bitget_{label}")
         frame = frame.sort_values("timestamp").drop_duplicates("timestamp").reset_index(drop=True)
@@ -49,7 +49,8 @@ class BitgetHistoricalData:
             missing = expected.difference(pd.DatetimeIndex(frame.timestamp))
             if len(missing):
                 raise RuntimeError(f"bitget_{label}_coverage_gap:{missing[0].isoformat()}")
-        if frame.timestamp.iloc[0] > lower + (pd.Timedelta(interval) if interval else pd.Timedelta(0)):
+        tolerance = start_tolerance if start_tolerance is not None else (pd.Timedelta(interval) if interval else pd.Timedelta(0))
+        if frame.timestamp.iloc[0] > lower + tolerance:
             raise RuntimeError(f"bitget_{label}_starts_after_requested_range")
         return frame
 
@@ -125,7 +126,7 @@ class BitgetHistoricalData:
                 continue
             parsed.append({"timestamp": self._utc(ts), "fundingRate": float(rate)})
         frame = pd.DataFrame(parsed)
-        frame = self._require_range(frame, start_ms, end_ms, f"funding:{symbol}")
+        frame = self._require_range(frame, start_ms, end_ms, f"funding:{symbol}", start_tolerance=pd.Timedelta(hours=8))
         # Funding is normally every 8h, but Bitget contract schedules can vary;
         # verify timestamps are ordered and unique without inventing cadence.
         if frame.timestamp.duplicated().any():
