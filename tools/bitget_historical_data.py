@@ -104,7 +104,7 @@ class BitgetHistoricalData:
                 next_cursor = newest + step
                 if next_cursor <= page_cursor:
                     raise RuntimeError("bitget_ohlcv_pagination_stalled")
-                if next_cursor >= window_end:
+                if newest >= window_end:
                     break
                 page_cursor = next_cursor
                 # Do not treat a short page as end-of-range: the exchange may
