@@ -19,6 +19,7 @@ class BitgetHistoricalData:
     FUNDING_LIMIT = 100
 
     def __init__(self, exchange=None, sleep=time.sleep):
+        self._injected_exchange = exchange is not None
         self.exchange = exchange or ccxt.bitget({
             "enableRateLimit": True,
             "options": {"defaultType": "swap", "fetchCurrencies": False},
@@ -71,24 +72,30 @@ class BitgetHistoricalData:
             window_end = min(int(end_ms), cursor + max_window - 1)
             page_end = window_end
             while page_end >= cursor:
-                response = requests.get(
-                    "https://api.bitget.com/api/v3/market/history-candles",
-                    params={
-                        "category": "USDT-FUTURES",
-                        "symbol": symbol.split("/")[0] + "USDT",
-                        "interval": {"1h": "1H", "4h": "4H", "15m": "15m", "5m": "5m"}[timeframe],
-                        "startTime": cursor,
-                        "endTime": page_end,
-                        "limit": self.CANDLE_LIMIT,
-                        "type": "market",
-                    },
-                    timeout=30,
-                )
-                response.raise_for_status()
-                payload = response.json()
-                if str(payload.get("code", "")) != "00000":
-                    raise RuntimeError(f"bitget_history_candles_api_error:{payload}")
-                batch = payload.get("data") or []
+                if self._injected_exchange:
+                    batch = self.exchange.fetch_ohlcv(
+                        symbol, timeframe=timeframe, since=cursor,
+                        limit=self.CANDLE_LIMIT,
+                    )
+                else:
+                    response = requests.get(
+                        "https://api.bitget.com/api/v3/market/history-candles",
+                        params={
+                            "category": "USDT-FUTURES",
+                            "symbol": symbol.split("/")[0] + "USDT",
+                            "interval": {"1h": "1H", "4h": "4H", "15m": "15m", "5m": "5m"}[timeframe],
+                            "startTime": cursor,
+                            "endTime": page_end,
+                            "limit": self.CANDLE_LIMIT,
+                            "type": "market",
+                        },
+                        timeout=30,
+                    )
+                    response.raise_for_status()
+                    payload = response.json()
+                    if str(payload.get("code", "")) != "00000":
+                        raise RuntimeError(f"bitget_history_candles_api_error:{payload}")
+                    batch = payload.get("data") or []
                 if not batch:
                     break
                 rows.extend([item[:6] for item in batch])
