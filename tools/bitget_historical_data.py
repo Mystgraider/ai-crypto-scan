@@ -70,13 +70,29 @@ class BitgetHistoricalData:
             window_end = min(int(end_ms), cursor + max_window - 1)
             page_cursor = cursor
             while page_cursor <= window_end:
-                batch = self.exchange.fetch_ohlcv(
-                    symbol, timeframe=timeframe, since=page_cursor,
-                    limit=self.CANDLE_LIMIT, params={"until": window_end},
-                )
+                if hasattr(self.exchange, "publicMixGetV2MixMarketCandles"):
+                    response = self.exchange.publicMixGetV2MixMarketCandles({
+                        "symbol": symbol.split("/")[0] + "USDT",
+                        "granularity": self.exchange.timeframes.get(timeframe, timeframe),
+                        "startTime": page_cursor,
+                        "endTime": window_end,
+                        "limit": self.CANDLE_LIMIT,
+                        "productType": "USDT-FUTURES",
+                    })
+                    if str(response.get("code", "00000")) != "00000":
+                        raise RuntimeError(f"bitget_candles_api_error:{response}")
+                    batch = response.get("data") or []
+                else:
+                    batch = self.exchange.fetch_ohlcv(
+                        symbol, timeframe=timeframe, since=page_cursor,
+                        limit=self.CANDLE_LIMIT,
+                    )
                 if not batch:
                     break
-                rows.extend(batch)
+                normalized_batch = []
+                for item in batch:
+                    normalized_batch.append(item[:6])
+                rows.extend(normalized_batch)
                 last = int(batch[-1][0])
                 next_cursor = last + step
                 if next_cursor <= page_cursor:
