@@ -5,14 +5,19 @@ from tools.bitget_historical_data import BitgetHistoricalData
 
 
 class FakeBitget:
-    def __init__(self, candles=None, funding=None, oi=None):
+    def __init__(self, candles=None, funding=None, oi=None, candle_page_size=None):
         self.candles = candles or []
         self.funding = funding or []
         self.oi = oi or []
+        self.candle_page_size = candle_page_size
 
     def fetch_ohlcv(self, symbol, timeframe, since, limit, params=None):
-        step = int(pd.Timedelta(timeframe).total_seconds() * 1000)
-        return [row for row in self.candles if since <= row[0] <= (params or {}).get("until", 2**63 - 1)][:limit]
+        rows = sorted(
+            row for row in self.candles
+            if since <= row[0] <= (params or {}).get("until", 2**63 - 1)
+        )
+        page_size = self.candle_page_size or limit
+        return rows[:min(limit, page_size)]
 
     def fetch_funding_rate_history(self, symbol, since, limit):
         return [row for row in self.funding if row["timestamp"] >= since][:limit]
@@ -35,6 +40,21 @@ def test_bitget_ohlcv_normalizes_and_validates_complete_candle_range():
     result = provider.fetch_klines("ETH/USDT:USDT", "5m", start, start + 300_000)
     assert list(result["close"]) == [102, 103]
     assert str(result["timestamp"].dt.tz) == "UTC"
+
+
+def test_bitget_ohlcv_continues_pagination_after_short_nonterminal_page():
+    start = ms("2026-12-01T00:00:00Z")
+    rows = [
+        [start + hour * 3_600_000, 100 + hour, 103 + hour, 99 + hour, 102 + hour, 10 + hour]
+        for hour in range(5)
+    ]
+    exchange = FakeBitget(candles=rows, candle_page_size=2)
+    provider = BitgetHistoricalData(exchange=exchange, sleep=lambda _: None)
+
+    result = provider.fetch_klines("ETH/USDT:USDT", "1h", start, start + 4 * 3_600_000)
+
+    assert len(result) == 5
+    assert list(result["close"]) == [102, 103, 104, 105, 106]
 
 
 def test_bitget_ohlcv_fails_closed_on_missing_candle():
