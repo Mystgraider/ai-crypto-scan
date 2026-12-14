@@ -86,7 +86,7 @@ class BitgetHistoricalData:
                             "symbol": symbol.split("/")[0] + "USDT",
                             "interval": {"1h": "1H", "4h": "4H", "15m": "15m", "5m": "5m"}[timeframe],
                             "startTime": page_cursor,
-                            "endTime": window_end,
+                            "endTime": window_end + 1,
                             "limit": self.CANDLE_LIMIT,
                             "type": "market",
                         },
