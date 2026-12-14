@@ -21,12 +21,18 @@ class FakeBitget:
         return rows[:min(limit, page_size)]
 
     def fetch_funding_rate_history(self, symbol, since, limit):
-        rows = sorted(row for row in self.funding if row["timestamp"] >= since)
+        rows = sorted(
+            (row for row in self.funding if row["timestamp"] >= since),
+            key=lambda row: row["timestamp"],
+        )
         page_size = self.metrics_page_size or limit
         return rows[:min(limit, page_size)]
 
     def fetch_open_interest_history(self, symbol, timeframe, since, limit):
-        rows = sorted(row for row in self.oi if row["timestamp"] >= since)
+        rows = sorted(
+            (row for row in self.oi if row["timestamp"] >= since),
+            key=lambda row: row["timestamp"],
+        )
         page_size = self.metrics_page_size or limit
         return rows[:min(limit, page_size)]
 
