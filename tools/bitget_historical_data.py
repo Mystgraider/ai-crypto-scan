@@ -1,0 +1,174 @@
+"""Bitget-only historical market data provider for research replay.
+
+All methods fail closed on missing or incomplete data. No exchange fallback,
+synthetic observations, or cross-exchange symbol substitution is permitted.
+"""
+from __future__ import annotations
+
+import time
+from datetime import timedelta
+
+import ccxt
+import pandas as pd
+
+
+class BitgetHistoricalData:
+    CANDLE_LIMIT = 100
+    OI_TIMEFRAME = "1h"
+    FUNDING_LIMIT = 100
+
+    def __init__(self, exchange=None, sleep=time.sleep):
+        self.exchange = exchange or ccxt.bitget({
+            "enableRateLimit": True,
+            "options": {"defaultType": "swap", "fetchCurrencies": False},
+        })
+        self.sleep = sleep
+
+    @staticmethod
+    def _symbol(symbol: str) -> str:
+        if not isinstance(symbol, str) or not symbol.endswith("/USDT:USDT"):
+            raise ValueError(f"unsupported_bitget_perpetual_symbol:{symbol}")
+        return symbol
+
+    @staticmethod
+    def _utc(ms: int) -> pd.Timestamp:
+        return pd.to_datetime(int(ms), unit="ms", utc=True)
+
+    @staticmethod
+    def _require_range(frame, start_ms, end_ms, label, interval=None):
+        if frame.empty:
+            raise RuntimeError(f"empty_bitget_{label}")
+        frame = frame.sort_values("timestamp").drop_duplicates("timestamp").reset_index(drop=True)
+        lower, upper = BitgetHistoricalData._utc(start_ms), BitgetHistoricalData._utc(end_ms)
+        frame = frame[(frame.timestamp >= lower) & (frame.timestamp <= upper)].reset_index(drop=True)
+        if frame.empty:
+            raise RuntimeError(f"no_bitget_{label}_in_requested_range")
+        if interval is not None:
+            delta = pd.Timedelta(interval)
+            expected = pd.date_range(start=lower.ceil(delta), end=upper.floor(delta), freq=delta)
+            missing = expected.difference(pd.DatetimeIndex(frame.timestamp))
+            if len(missing):
+                raise RuntimeError(f"bitget_{label}_coverage_gap:{missing[0].isoformat()}")
+        if frame.timestamp.iloc[0] > lower + (pd.Timedelta(interval) if interval else pd.Timedelta(0)):
+            raise RuntimeError(f"bitget_{label}_starts_after_requested_range")
+        return frame
+
+    def fetch_klines(self, symbol: str, timeframe: str, start_ms: int, end_ms: int):
+        symbol = self._symbol(symbol)
+        if timeframe not in {"5m", "15m", "1h", "4h"}:
+            raise ValueError(f"unsupported_bitget_timeframe:{timeframe}")
+        if end_ms <= start_ms:
+            raise ValueError("invalid_bitget_candle_range")
+        rows = []
+        cursor = int(start_ms)
+        step = int(pd.Timedelta(timeframe).total_seconds() * 1000)
+        # Bitget history-candle queries are bounded to <=90 days; paginate
+        # within each bounded window and never bridge missing observations.
+        max_window = 90 * 24 * 60 * 60 * 1000
+        while cursor <= end_ms:
+            window_end = min(int(end_ms), cursor + max_window - 1)
+            page_cursor = cursor
+            while page_cursor <= window_end:
+                batch = self.exchange.fetch_ohlcv(
+                    symbol, timeframe=timeframe, since=page_cursor,
+                    limit=self.CANDLE_LIMIT, params={"until": window_end},
+                )
+                if not batch:
+                    break
+                rows.extend(batch)
+                last = int(batch[-1][0])
+                next_cursor = last + step
+                if next_cursor <= page_cursor:
+                    raise RuntimeError("bitget_ohlcv_pagination_stalled")
+                page_cursor = next_cursor
+                if len(batch) < self.CANDLE_LIMIT:
+                    break
+            cursor = window_end + 1
+        frame = pd.DataFrame(rows, columns=["timestamp_ms", "open", "high", "low", "close", "volume"])
+        if frame.empty:
+            raise RuntimeError(f"no_bitget_ohlcv:{symbol}:{timeframe}")
+        frame["timestamp"] = pd.to_datetime(pd.to_numeric(frame.pop("timestamp_ms"), errors="coerce"), unit="ms", utc=True)
+        for col in ("open", "high", "low", "close", "volume"):
+            frame[col] = pd.to_numeric(frame[col], errors="coerce")
+        frame = frame.dropna()
+        if (frame[["open", "high", "low", "close", "volume"]] < 0).any().any():
+            raise RuntimeError("negative_bitget_ohlcv_value")
+        invalid = (frame.high < frame[["open", "close", "low"]].max(axis=1)) | (frame.low > frame[["open", "close", "high"]].min(axis=1))
+        if invalid.any():
+            raise RuntimeError("invalid_bitget_ohlcv_range")
+        return self._require_range(frame, start_ms, end_ms, f"ohlcv:{symbol}:{timeframe}", timeframe)
+
+    def fetch_funding(self, symbol: str, start_ms: int, end_ms: int):
+        symbol = self._symbol(symbol)
+        rows, cursor = [], int(start_ms)
+        while cursor <= end_ms:
+            batch = self.exchange.fetch_funding_rate_history(
+                symbol, since=cursor, limit=self.FUNDING_LIMIT
+            )
+            if not batch:
+                break
+            rows.extend(batch)
+            stamps = [int(x["timestamp"]) for x in batch if x.get("timestamp") is not None]
+            if not stamps:
+                raise RuntimeError("bitget_funding_missing_timestamps")
+            next_cursor = max(stamps) + 1
+            if next_cursor <= cursor:
+                raise RuntimeError("bitget_funding_pagination_stalled")
+            cursor = next_cursor
+            if len(batch) < self.FUNDING_LIMIT:
+                break
+        parsed = []
+        for item in rows:
+            ts = item.get("timestamp")
+            rate = item.get("fundingRate")
+            if ts is None or rate is None:
+                continue
+            parsed.append({"timestamp": self._utc(ts), "fundingRate": float(rate)})
+        frame = pd.DataFrame(parsed)
+        frame = self._require_range(frame, start_ms, end_ms, f"funding:{symbol}")
+        # Funding is normally every 8h, but Bitget contract schedules can vary;
+        # verify timestamps are ordered and unique without inventing cadence.
+        if frame.timestamp.duplicated().any():
+            raise RuntimeError("duplicate_bitget_funding_timestamps")
+        return frame
+
+    def fetch_oi(self, symbol: str, start_ms: int, end_ms: int):
+        symbol = self._symbol(symbol)
+        rows, cursor = [], int(start_ms)
+        while cursor <= end_ms:
+            batch = self.exchange.fetch_open_interest_history(
+                symbol, timeframe=self.OI_TIMEFRAME, since=cursor,
+                limit=self.CANDLE_LIMIT,
+            )
+            if not batch:
+                break
+            rows.extend(batch)
+            stamps = [int(x["timestamp"]) for x in batch if x.get("timestamp") is not None]
+            if not stamps:
+                raise RuntimeError("bitget_oi_missing_timestamps")
+            next_cursor = max(stamps) + 1
+            if next_cursor <= cursor:
+                raise RuntimeError("bitget_oi_pagination_stalled")
+            cursor = next_cursor
+            if len(batch) < self.CANDLE_LIMIT:
+                break
+        parsed = []
+        for item in rows:
+            ts = item.get("timestamp")
+            value = item.get("openInterestValue")
+            if value is None:
+                info = item.get("info") or {}
+                value = info.get("openInterestValue") or info.get("openInterest")
+            if ts is None or value is None:
+                continue
+            parsed.append({
+                "timestamp": self._utc(ts),
+                "sumOpenInterestValue": float(value),
+            })
+        frame = pd.DataFrame(parsed)
+        frame = self._require_range(
+            frame, start_ms, end_ms, f"oi:{symbol}", self.OI_TIMEFRAME
+        )
+        if (frame.sumOpenInterestValue <= 0).any():
+            raise RuntimeError("invalid_bitget_oi_values")
+        return frame
