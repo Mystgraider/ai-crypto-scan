@@ -93,7 +93,7 @@ class BitgetHistoricalData:
                 for item in batch:
                     normalized_batch.append(item[:6])
                 rows.extend(normalized_batch)
-                last = int(batch[-1][0])
+                last = max(int(item[0]) for item in batch)
                 next_cursor = last + step
                 if next_cursor <= page_cursor:
                     raise RuntimeError("bitget_ohlcv_pagination_stalled")
