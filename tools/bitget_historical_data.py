@@ -105,6 +105,8 @@ class BitgetHistoricalData:
                 next_cursor = newest + step
                 if next_cursor <= page_cursor:
                     raise RuntimeError("bitget_ohlcv_pagination_stalled")
+                if next_cursor >= window_end:
+                    break
                 page_cursor = next_cursor
                 if len(batch) < self.CANDLE_LIMIT:
                     break
