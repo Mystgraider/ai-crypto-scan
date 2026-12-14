@@ -64,6 +64,7 @@ class BitgetHistoricalData:
             raise ValueError("invalid_bitget_candle_range")
         rows = []
         cursor = int(start_ms)
+        end_ms = int(end_ms)
         step = int(pd.Timedelta(timeframe).total_seconds() * 1000)
         # Bitget history-candle queries are bounded to <=90 days; paginate
         # within each bounded window and never bridge missing observations.
@@ -72,6 +73,7 @@ class BitgetHistoricalData:
             window_end = min(int(end_ms), cursor + max_window - 1)
             page_cursor = cursor
             while page_cursor <= window_end:
+                print(f"BITGET_CANDLE_RANGE symbol={symbol} tf={timeframe} start={page_cursor} end={window_end}")
                 if self._injected_exchange:
                     batch = self.exchange.fetch_ohlcv(
                         symbol, timeframe=timeframe, since=page_cursor,
