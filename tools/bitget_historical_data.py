@@ -10,6 +10,7 @@ from datetime import timedelta
 
 import ccxt
 import pandas as pd
+import requests
 
 
 class BitgetHistoricalData:
@@ -70,23 +71,24 @@ class BitgetHistoricalData:
             window_end = min(int(end_ms), cursor + max_window - 1)
             page_end = window_end
             while page_end >= cursor:
-                if hasattr(self.exchange, "publicMixGetV2MixMarketCandles"):
-                    response = self.exchange.publicMixGetV2MixMarketCandles({
+                response = requests.get(
+                    "https://api.bitget.com/api/v3/market/history-candles",
+                    params={
+                        "category": "USDT-FUTURES",
                         "symbol": symbol.split("/")[0] + "USDT",
-                        "granularity": {"1h": "1H", "4h": "4H", "15m": "15m", "5m": "5m"}[timeframe],
+                        "interval": {"1h": "1H", "4h": "4H", "15m": "15m", "5m": "5m"}[timeframe],
                         "startTime": cursor,
                         "endTime": page_end,
                         "limit": self.CANDLE_LIMIT,
-                        "productType": "USDT-FUTURES",
-                    })
-                    if str(response.get("code", "00000")) != "00000":
-                        raise RuntimeError(f"bitget_candles_api_error:{response}")
-                    batch = response.get("data") or []
-                else:
-                    batch = self.exchange.fetch_ohlcv(
-                        symbol, timeframe=timeframe, since=cursor,
-                        limit=self.CANDLE_LIMIT,
-                    )
+                        "type": "market",
+                    },
+                    timeout=30,
+                )
+                response.raise_for_status()
+                payload = response.json()
+                if str(payload.get("code", "")) != "00000":
+                    raise RuntimeError(f"bitget_history_candles_api_error:{payload}")
+                batch = payload.get("data") or []
                 if not batch:
                     break
                 rows.extend([item[:6] for item in batch])
