@@ -68,14 +68,14 @@ class BitgetHistoricalData:
         max_window = 90 * 24 * 60 * 60 * 1000
         while cursor <= end_ms:
             window_end = min(int(end_ms), cursor + max_window - 1)
-            page_cursor = cursor
-            while page_cursor <= window_end:
+            page_end = window_end
+            while page_end >= cursor:
                 if hasattr(self.exchange, "publicMixGetV2MixMarketCandles"):
                     response = self.exchange.publicMixGetV2MixMarketCandles({
                         "symbol": symbol.split("/")[0] + "USDT",
                         "granularity": {"1h": "1H", "4h": "4H", "15m": "15m", "5m": "5m"}[timeframe],
-                        "startTime": page_cursor,
-                        "endTime": window_end,
+                        "startTime": cursor,
+                        "endTime": page_end,
                         "limit": self.CANDLE_LIMIT,
                         "productType": "USDT-FUTURES",
                     })
@@ -84,20 +84,17 @@ class BitgetHistoricalData:
                     batch = response.get("data") or []
                 else:
                     batch = self.exchange.fetch_ohlcv(
-                        symbol, timeframe=timeframe, since=page_cursor,
+                        symbol, timeframe=timeframe, since=cursor,
                         limit=self.CANDLE_LIMIT,
                     )
                 if not batch:
                     break
-                normalized_batch = []
-                for item in batch:
-                    normalized_batch.append(item[:6])
-                rows.extend(normalized_batch)
-                last = max(int(item[0]) for item in batch)
-                next_cursor = last + step
-                if next_cursor <= page_cursor:
+                rows.extend([item[:6] for item in batch])
+                oldest = min(int(item[0]) for item in batch)
+                next_end = oldest - 1
+                if next_end >= page_end:
                     raise RuntimeError("bitget_ohlcv_pagination_stalled")
-                page_cursor = next_cursor
+                page_end = next_end
                 if len(batch) < self.CANDLE_LIMIT:
                     break
             cursor = window_end + 1
@@ -175,7 +172,7 @@ class BitgetHistoricalData:
             value = item.get("openInterestValue")
             if value is None:
                 info = item.get("info") or {}
-                value = info.get("openInterestValue") or info.get("openInterest")
+                value = info.get("openInterestValue")
             if ts is None or value is None:
                 continue
             parsed.append({
