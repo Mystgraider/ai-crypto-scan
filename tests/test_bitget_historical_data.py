@@ -5,11 +5,12 @@ from tools.bitget_historical_data import BitgetHistoricalData
 
 
 class FakeBitget:
-    def __init__(self, candles=None, funding=None, oi=None, candle_page_size=None):
+    def __init__(self, candles=None, funding=None, oi=None, candle_page_size=None, metrics_page_size=None):
         self.candles = candles or []
         self.funding = funding or []
         self.oi = oi or []
         self.candle_page_size = candle_page_size
+        self.metrics_page_size = metrics_page_size
 
     def fetch_ohlcv(self, symbol, timeframe, since, limit, params=None):
         rows = sorted(
@@ -20,10 +21,14 @@ class FakeBitget:
         return rows[:min(limit, page_size)]
 
     def fetch_funding_rate_history(self, symbol, since, limit):
-        return [row for row in self.funding if row["timestamp"] >= since][:limit]
+        rows = sorted(row for row in self.funding if row["timestamp"] >= since)
+        page_size = self.metrics_page_size or limit
+        return rows[:min(limit, page_size)]
 
     def fetch_open_interest_history(self, symbol, timeframe, since, limit):
-        return [row for row in self.oi if row["timestamp"] >= since][:limit]
+        rows = sorted(row for row in self.oi if row["timestamp"] >= since)
+        page_size = self.metrics_page_size or limit
+        return rows[:min(limit, page_size)]
 
 
 def ms(value):
@@ -80,6 +85,38 @@ def test_bitget_funding_history_uses_native_rate_and_timestamps():
     provider = BitgetHistoricalData(exchange=FakeBitget(funding=rows), sleep=lambda _: None)
     result = provider.fetch_funding("ETH/USDT:USDT", start, start + 8 * 3_600_000)
     assert list(result["fundingRate"]) == [0.0001, -0.0002]
+
+
+def test_bitget_funding_continues_after_short_nonterminal_page():
+    start = ms("2026-12-01T00:00:00Z")
+    rows = [
+        {"timestamp": start, "fundingRate": 0.0001},
+        {"timestamp": start + 8 * 3_600_000, "fundingRate": -0.0002},
+    ]
+    provider = BitgetHistoricalData(
+        exchange=FakeBitget(funding=rows, metrics_page_size=1),
+        sleep=lambda _: None,
+    )
+
+    result = provider.fetch_funding("ETH/USDT:USDT", start, start + 8 * 3_600_000)
+
+    assert list(result["fundingRate"]) == [0.0001, -0.0002]
+
+
+def test_bitget_oi_continues_after_short_nonterminal_page():
+    start = ms("2026-12-01T00:00:00Z")
+    rows = [
+        {"timestamp": start, "openInterestValue": 1_000_000},
+        {"timestamp": start + 3_600_000, "openInterestValue": 1_100_000},
+    ]
+    provider = BitgetHistoricalData(
+        exchange=FakeBitget(oi=rows, metrics_page_size=1),
+        sleep=lambda _: None,
+    )
+
+    result = provider.fetch_oi("ETH/USDT:USDT", start, start + 3_600_000)
+
+    assert list(result["sumOpenInterestValue"]) == [1_000_000, 1_100_000]
 
 
 def test_bitget_oi_history_fails_closed_when_hourly_coverage_is_missing():
