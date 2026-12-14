@@ -107,9 +107,10 @@ class BitgetHistoricalData:
                 if next_cursor >= window_end:
                     break
                 page_cursor = next_cursor
-                # A short page is not proof that the requested time window is
-                # exhausted. Continue from the newest returned candle and let
-                # an empty page or reaching window_end terminate pagination.
+                # Do not treat a short page as end-of-range: the exchange may
+                # cap or truncate historical responses below the requested limit.
+                # Continue from the newest timestamp; only an empty page or the
+                # requested window boundary ends pagination.
             cursor = window_end + 1
         frame = pd.DataFrame(rows, columns=["timestamp_ms", "open", "high", "low", "close", "volume"])
         if frame.empty:
