@@ -73,7 +73,7 @@ class BitgetHistoricalData:
                 if hasattr(self.exchange, "publicMixGetV2MixMarketCandles"):
                     response = self.exchange.publicMixGetV2MixMarketCandles({
                         "symbol": symbol.split("/")[0] + "USDT",
-                        "granularity": self.exchange.timeframes.get(timeframe, timeframe),
+                        "granularity": {"1h": "1H", "4h": "4H", "15m": "15m", "5m": "5m"}[timeframe],
                         "startTime": page_cursor,
                         "endTime": window_end,
                         "limit": self.CANDLE_LIMIT,
