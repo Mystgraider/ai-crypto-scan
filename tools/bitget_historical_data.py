@@ -73,7 +73,6 @@ class BitgetHistoricalData:
             window_end = min(int(end_ms), cursor + max_window - 1)
             page_cursor = cursor
             while page_cursor <= window_end:
-                print(f"BITGET_CANDLE_RANGE symbol={symbol} tf={timeframe} start={page_cursor} end={window_end}")
                 if self._injected_exchange:
                     batch = self.exchange.fetch_ohlcv(
                         symbol, timeframe=timeframe, since=page_cursor,
