@@ -143,8 +143,7 @@ class BitgetHistoricalData:
             if next_cursor <= cursor:
                 raise RuntimeError("bitget_funding_pagination_stalled")
             cursor = next_cursor
-            if len(batch) < self.FUNDING_LIMIT:
-                break
+            # Continue until the next request is empty or the requested range ends.
         parsed = []
         for item in rows:
             ts = item.get("timestamp")
@@ -178,8 +177,7 @@ class BitgetHistoricalData:
             if next_cursor <= cursor:
                 raise RuntimeError("bitget_oi_pagination_stalled")
             cursor = next_cursor
-            if len(batch) < self.CANDLE_LIMIT:
-                break
+            # Continue until the next request is empty or the requested range ends.
         parsed = []
         for item in rows:
             ts = item.get("timestamp")
