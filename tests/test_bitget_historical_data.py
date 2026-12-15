@@ -145,3 +145,39 @@ def test_bitget_oi_history_normalizes_values():
     provider = BitgetHistoricalData(exchange=FakeBitget(oi=rows), sleep=lambda _: None)
     result = provider.fetch_oi("ETH/USDT:USDT", start, start + 3_600_000)
     assert list(result["sumOpenInterestValue"]) == [1_000_000, 1_100_000]
+
+def test_bitget_rest_history_pagination_includes_exclusive_cursor_boundary(monkeypatch):
+    from tools import bitget_historical_data as module
+
+    start = ms("2026-12-01T00:00:00Z")
+    step = 3_600_000
+    returned = [
+        [start - step, 99, 101, 98, 100, 8, 800],
+        [start, 100, 103, 99, 102, 10, 1020],
+        [start + step, 102, 104, 101, 103, 12, 1236],
+    ]
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"code": "00000", "data": returned}
+
+    captured = {}
+
+    def fake_get(url, params, timeout):
+        captured.update(params)
+        return Response()
+
+    monkeypatch.setattr(module.requests, "get", fake_get)
+    provider = BitgetHistoricalData(exchange=FakeBitget(), sleep=lambda _: None)
+    provider._injected_exchange = False
+
+    result = provider.fetch_klines(
+        "ETH/USDT:USDT", "1h", start, start + step
+    )
+
+    assert captured["startTime"] == start - 1
+    assert len(result) == 2
+    assert list(result["close"]) == [102, 103]
