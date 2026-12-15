@@ -90,7 +90,12 @@ class BitgetHistoricalData:
                             # next expected candle, then filter the response
                             # back to the exact requested cursor.
                             "startTime": max(0, page_cursor - 1),
-                            "endTime": window_end + 1,
+                            # Bitget treats endTime as an exclusive bound and may
+                            # round it to the candle interval. Advance by one full
+                            # candle interval so the candle at window_end is included;
+                            # the response may contain an earlier extra candle, which
+                            # is removed by the exact cursor filter below.
+                            "endTime": window_end + step,
                             "limit": self.CANDLE_LIMIT,
                             "type": "market",
                         },
