@@ -68,9 +68,11 @@ class BitgetHistoricalData:
         step = int(pd.Timedelta(timeframe).total_seconds() * 1000)
         # Bitget history-candle queries are bounded to <=90 days; paginate
         # within each bounded window and never bridge missing observations.
-        max_window = 90 * 24 * 60 * 60 * 1000
+        # Keep the exclusive REST query span (startTime=cursor-1 through
+        # endTime=window_end+step) within Bitget's 90-day maximum.
+        max_window = 90 * 24 * 60 * 60 * 1000 - 1
         while cursor <= end_ms:
-            window_end = min(int(end_ms), cursor + max_window - 1)
+            window_end = min(int(end_ms), cursor + max_window - step)
             page_cursor = cursor
             while page_cursor <= window_end:
                 if self._injected_exchange:
@@ -136,7 +138,7 @@ class BitgetHistoricalData:
                 # cap or truncate historical responses below the requested limit.
                 # Continue from the newest timestamp; only an empty page or the
                 # requested window boundary ends pagination.
-            cursor = window_end + 1
+            cursor = window_end + step
         frame = pd.DataFrame(rows, columns=["timestamp_ms", "open", "high", "low", "close", "volume"])
         if frame.empty:
             raise RuntimeError(f"no_bitget_ohlcv:{symbol}:{timeframe}")
