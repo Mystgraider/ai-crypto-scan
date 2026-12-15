@@ -85,7 +85,11 @@ class BitgetHistoricalData:
                             "category": "USDT-FUTURES",
                             "symbol": symbol.split("/")[0] + "USDT",
                             "interval": {"1h": "1H", "4h": "4H", "15m": "15m", "5m": "5m"}[timeframe],
-                            "startTime": page_cursor,
+                            # Bitget documents startTime as an exclusive lower
+                            # bound. Request from one millisecond before the
+                            # next expected candle, then filter the response
+                            # back to the exact requested cursor.
+                            "startTime": max(0, page_cursor - 1),
                             "endTime": window_end + 1,
                             "limit": self.CANDLE_LIMIT,
                             "type": "market",
@@ -97,13 +101,29 @@ class BitgetHistoricalData:
                     if str(payload.get("code", "")) != "00000":
                         raise RuntimeError(f"bitget_history_candles_api_error:{payload}")
                     batch = payload.get("data") or []
+                    if batch:
+                        eligible = [
+                            item for item in batch
+                            if page_cursor <= int(item[0]) <= window_end
+                        ]
+                        if not eligible:
+                            returned = [int(item[0]) for item in batch]
+                            raise RuntimeError(
+                                "bitget_ohlcv_page_outside_cursor:"
+                                f"cursor={page_cursor}:window_end={window_end}:"
+                                f"returned_min={min(returned)}:returned_max={max(returned)}"
+                            )
+                        batch = eligible
                 if not batch:
                     break
                 rows.extend([item[:6] for item in batch])
                 newest = max(int(item[0]) for item in batch)
                 next_cursor = newest + step
                 if next_cursor <= page_cursor:
-                    raise RuntimeError("bitget_ohlcv_pagination_stalled")
+                    raise RuntimeError(
+                        "bitget_ohlcv_pagination_stalled:"
+                        f"cursor={page_cursor}:newest={newest}:step={step}"
+                    )
                 if newest >= window_end:
                     break
                 page_cursor = next_cursor
