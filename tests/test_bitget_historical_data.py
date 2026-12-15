@@ -179,5 +179,6 @@ def test_bitget_rest_history_pagination_includes_exclusive_cursor_boundary(monke
     )
 
     assert captured["startTime"] == start - 1
+    assert captured["endTime"] == start + 2 * step
     assert len(result) == 2
     assert list(result["close"]) == [102, 103]
