@@ -1,26 +1,62 @@
 {
-  "IOST/USDT:USDT|SHORT": {
+  "ALGO/USDT:USDT|SHORT": {
     "direction": "SHORT",
-    "first_seen": "2026-12-16T14:12:46.658934+00:00",
-    "last_seen": "2026-12-16T14:12:46.658934+00:00",
+    "first_seen": "2026-12-16T22:12:08.373064+00:00",
+    "last_seen": "2026-12-16T22:12:08.373064+00:00",
     "observations": 1,
-    "pool_level": 0.0005083,
-    "range_high": 0.000529,
-    "range_low": 0.0004788,
-    "regime": "BEAR_CAUTION",
-    "sweep_extreme": 0.0005097,
-    "symbol": "IOST/USDT:USDT"
+    "pool_level": 0.09637,
+    "range_high": 0.10517,
+    "range_low": 0.08919,
+    "regime": "RANGE",
+    "sweep_extreme": 0.09703,
+    "symbol": "ALGO/USDT:USDT"
+  },
+  "BAT/USDT:USDT|SHORT": {
+    "direction": "SHORT",
+    "first_seen": "2026-12-16T22:12:48.819522+00:00",
+    "last_seen": "2026-12-16T22:12:48.819522+00:00",
+    "observations": 1,
+    "pool_level": 0.05785,
+    "range_high": 0.06068,
+    "range_low": 0.05365,
+    "regime": "RANGE",
+    "sweep_extreme": 0.0581,
+    "symbol": "BAT/USDT:USDT"
+  },
+  "CKB/USDT:USDT|SHORT": {
+    "direction": "SHORT",
+    "first_seen": "2026-12-16T22:13:15.770546+00:00",
+    "last_seen": "2026-12-16T22:13:15.770546+00:00",
+    "observations": 1,
+    "pool_level": 0.001288,
+    "range_high": 0.001587,
+    "range_low": 0.001142,
+    "regime": "RANGE",
+    "sweep_extreme": 0.001302,
+    "symbol": "CKB/USDT:USDT"
+  },
+  "FIL/USDT:USDT|SHORT": {
+    "direction": "SHORT",
+    "first_seen": "2026-12-16T22:11:45.396674+00:00",
+    "last_seen": "2026-12-16T22:11:45.396674+00:00",
+    "observations": 1,
+    "pool_level": 0.3868,
+    "range_high": 0.4151,
+    "range_low": 0.3756,
+    "regime": "RANGE",
+    "sweep_extreme": 0.3885,
+    "symbol": "FIL/USDT:USDT"
   },
   "KAIA/USDT:USDT|SHORT": {
     "direction": "SHORT",
-    "first_seen": "2026-12-16T14:13:43.652288+00:00",
-    "last_seen": "2026-12-16T14:13:43.652288+00:00",
+    "first_seen": "2026-12-16T22:13:13.839216+00:00",
+    "last_seen": "2026-12-16T22:13:13.839216+00:00",
     "observations": 1,
-    "pool_level": 0.02889,
+    "pool_level": 0.02849,
     "range_high": 0.02872,
     "range_low": 0.02268,
-    "regime": "BEAR_CAUTION",
-    "sweep_extreme": 0.02899,
+    "regime": "RANGE",
+    "sweep_extreme": 0.0286,
     "symbol": "KAIA/USDT:USDT"
   }
 }
