@@ -278,3 +278,54 @@ def test_bitget_rest_history_splits_ranges_into_max_100_candle_pages(monkeypatch
     assert result.iloc[-1]["close"] == 306
     assert requests_seen[0]["endTime"] == start + 100 * step
     assert requests_seen[1]["startTime"] == start + 100 * step - 1
+
+def test_bitget_rest_funding_uses_native_v3_page_cursor(monkeypatch):
+    from tools import bitget_historical_data as module
+
+    start = ms("2026-11-01T00:00:00Z")
+    first_page = [
+        {
+            "fundingRateTimestamp": str(start + index * 8 * 3_600_000),
+            "fundingRate": "0.0001",
+        }
+        for index in range(1, 101)
+    ]
+    second_page = [
+        {"fundingRateTimestamp": str(start), "fundingRate": "-0.0001"},
+        {"fundingRateTimestamp": str(start - 8 * 3_600_000), "fundingRate": "0.0002"},
+    ]
+    calls = []
+
+    class Response:
+        def __init__(self, batch):
+            self.batch = batch
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"code": "00000", "data": {"resultList": self.batch}}
+
+    def fake_get(url, params, timeout):
+        calls.append((url, dict(params), timeout))
+        return Response(first_page if params["cursor"] == "1" else second_page)
+
+    monkeypatch.setattr(module.requests, "get", fake_get)
+    provider = BitgetHistoricalData(exchange=FakeBitget(), sleep=lambda _: None)
+    provider._injected_exchange = False
+
+    result = provider.fetch_funding(
+        "ETH/USDT:USDT", start, start + 100 * 8 * 3_600_000
+    )
+
+    assert len(calls) == 2
+    assert calls[0][0].endswith("/api/v3/market/history-fund-rate")
+    assert calls[0][1] == {
+        "category": "USDT-FUTURES",
+        "symbol": "ETHUSDT",
+        "cursor": "1",
+        "limit": 100,
+    }
+    assert calls[1][1]["cursor"] == "2"
+    assert result.iloc[0]["timestamp"] == pd.Timestamp(start + 8 * 3_600_000, unit="ms", tz="UTC")
+    assert result.iloc[-1]["timestamp"] == pd.Timestamp(start + 100 * 8 * 3_600_000, unit="ms", tz="UTC")
