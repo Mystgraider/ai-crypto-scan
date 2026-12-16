@@ -62,83 +62,67 @@ class BitgetHistoricalData:
             raise ValueError(f"unsupported_bitget_timeframe:{timeframe}")
         if end_ms <= start_ms:
             raise ValueError("invalid_bitget_candle_range")
+
         rows = []
         cursor = int(start_ms)
         end_ms = int(end_ms)
         step = int(pd.Timedelta(timeframe).total_seconds() * 1000)
-        # Bitget history-candle queries are bounded to <=90 days; paginate
-        # within each bounded window and never bridge missing observations.
-        # Keep the exclusive REST query span (startTime=cursor-1 through
-        # endTime=window_end+step) within Bitget's 90-day maximum.
-        max_window = 90 * 24 * 60 * 60 * 1000 - 1
+
+        # Bitget history-candles returns at most 100 rows. Keep each request
+        # to at most 100 candle timestamps; a 90-day request can silently
+        # truncate older candles and create apparent coverage gaps.
         while cursor <= end_ms:
-            window_end = min(int(end_ms), cursor + max_window - step)
-            page_cursor = cursor
-            while page_cursor <= window_end:
-                if self._injected_exchange:
-                    batch = self.exchange.fetch_ohlcv(
-                        symbol, timeframe=timeframe, since=page_cursor,
-                        limit=self.CANDLE_LIMIT,
-                    )
-                else:
-                    response = requests.get(
-                        "https://api.bitget.com/api/v3/market/history-candles",
-                        params={
-                            "category": "USDT-FUTURES",
-                            "symbol": symbol.split("/")[0] + "USDT",
-                            "interval": {"1h": "1H", "4h": "4H", "15m": "15m", "5m": "5m"}[timeframe],
-                            # Bitget documents startTime as an exclusive lower
-                            # bound. Request from one millisecond before the
-                            # next expected candle, then filter the response
-                            # back to the exact requested cursor.
-                            "startTime": max(0, page_cursor - 1),
-                            # Bitget treats endTime as an exclusive bound and may
-                            # round it to the candle interval. Advance by one full
-                            # candle interval so the candle at window_end is included;
-                            # the response may contain an earlier extra candle, which
-                            # is removed by the exact cursor filter below.
-                            "endTime": window_end + step,
-                            "limit": self.CANDLE_LIMIT,
-                            "type": "market",
-                        },
-                        timeout=30,
-                    )
-                    response.raise_for_status()
-                    payload = response.json()
-                    if str(payload.get("code", "")) != "00000":
-                        raise RuntimeError(f"bitget_history_candles_api_error:{payload}")
-                    batch = payload.get("data") or []
-                    if batch:
-                        eligible = [
-                            item for item in batch
-                            if page_cursor <= int(item[0]) <= window_end
-                        ]
-                        if not eligible:
-                            returned = [int(item[0]) for item in batch]
-                            raise RuntimeError(
-                                "bitget_ohlcv_page_outside_cursor:"
-                                f"cursor={page_cursor}:window_end={window_end}:"
-                                f"returned_min={min(returned)}:returned_max={max(returned)}"
-                            )
-                        batch = eligible
-                if not batch:
-                    break
-                rows.extend([item[:6] for item in batch])
-                newest = max(int(item[0]) for item in batch)
-                next_cursor = newest + step
-                if next_cursor <= page_cursor:
-                    raise RuntimeError(
-                        "bitget_ohlcv_pagination_stalled:"
-                        f"cursor={page_cursor}:newest={newest}:step={step}"
-                    )
-                if newest >= window_end:
-                    break
-                page_cursor = next_cursor
-                # Do not treat a short page as end-of-range: the exchange may
-                # cap or truncate historical responses below the requested limit.
-                # Continue from the newest timestamp; only an empty page or the
-                # requested window boundary ends pagination.
-            cursor = window_end + step
+            page_end = min(end_ms, cursor + (self.CANDLE_LIMIT - 1) * step)
+            if self._injected_exchange:
+                batch = self.exchange.fetch_ohlcv(
+                    symbol, timeframe=timeframe, since=cursor,
+                    limit=self.CANDLE_LIMIT,
+                )
+            else:
+                response = requests.get(
+                    "https://api.bitget.com/api/v3/market/history-candles",
+                    params={
+                        "category": "USDT-FUTURES",
+                        "symbol": symbol.split("/")[0] + "USDT",
+                        "interval": {"1h": "1H", "4h": "4H", "15m": "15m", "5m": "5m"}[timeframe],
+                        "startTime": max(0, cursor - 1),
+                        "endTime": page_end + step,
+                        "limit": self.CANDLE_LIMIT,
+                        "type": "market",
+                    },
+                    timeout=30,
+                )
+                response.raise_for_status()
+                payload = response.json()
+                if str(payload.get("code", "")) != "00000":
+                    raise RuntimeError(f"bitget_history_candles_api_error:{payload}")
+                batch = payload.get("data") or []
+                if batch:
+                    eligible = [
+                        item for item in batch
+                        if cursor <= int(item[0]) <= page_end
+                    ]
+                    if not eligible:
+                        returned = [int(item[0]) for item in batch]
+                        raise RuntimeError(
+                            "bitget_ohlcv_page_outside_cursor:"
+                            f"cursor={cursor}:page_end={page_end}:"
+                            f"returned_min={min(returned)}:returned_max={max(returned)}"
+                        )
+                    batch = eligible
+
+            if not batch:
+                break
+            rows.extend([item[:6] for item in batch])
+            newest = max(int(item[0]) for item in batch)
+            next_cursor = newest + step
+            if next_cursor <= cursor:
+                raise RuntimeError(
+                    "bitget_ohlcv_pagination_stalled:"
+                    f"cursor={cursor}:newest={newest}:step={step}"
+                )
+            cursor = next_cursor
+
         frame = pd.DataFrame(rows, columns=["timestamp_ms", "open", "high", "low", "close", "volume"])
         if frame.empty:
             raise RuntimeError(f"no_bitget_ohlcv:{symbol}:{timeframe}")
