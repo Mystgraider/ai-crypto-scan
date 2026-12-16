@@ -42,14 +42,15 @@ class BitgetHistoricalData:
             raise RuntimeError(f"empty_bitget_{label}")
         frame = frame.sort_values("timestamp").drop_duplicates("timestamp").reset_index(drop=True)
         lower, upper = BitgetHistoricalData._utc(start_ms), BitgetHistoricalData._utc(end_ms)
+        raw_min = frame.timestamp.min().isoformat() if not frame.empty else "none"
+        raw_max = frame.timestamp.max().isoformat() if not frame.empty else "none"
+        raw_rows = len(frame)
         frame = frame[(frame.timestamp >= lower) & (frame.timestamp <= upper)].reset_index(drop=True)
         if frame.empty:
-            raw_min = frame.timestamp.min().isoformat() if not frame.empty else "none"
-            raw_max = frame.timestamp.max().isoformat() if not frame.empty else "none"
             raise RuntimeError(
                 f"no_bitget_{label}_in_requested_range:"
                 f"requested_start={lower.isoformat()}:requested_end={upper.isoformat()}:"
-                f"returned_rows={len(frame)}:returned_min={raw_min}:returned_max={raw_max}"
+                f"raw_rows={raw_rows}:raw_min={raw_min}:raw_max={raw_max}"
             )
         if interval is not None:
             delta = pd.Timedelta(interval)
@@ -148,28 +149,71 @@ class BitgetHistoricalData:
         if end_ms <= start_ms:
             raise ValueError("invalid_bitget_funding_range")
 
-        # CCXT's Bitget adapter defaults to one page (100 records). The
-        # incremental pageNo paginator must be explicitly enabled, and the
-        # requested total must cover the maximum possible hourly settlement
-        # cadence across the requested interval.
-        requested_hours = max(1, (int(end_ms) - int(start_ms) + 3_599_999) // 3_600_000)
-        funding_limit = max(self.FUNDING_LIMIT, requested_hours + 2)
-        rows = self.exchange.fetch_funding_rate_history(
-            symbol,
-            since=int(start_ms),
-            limit=funding_limit,
-            params={
-                "paginate": True,
-                "paginationCalls": min(30, max(10, (requested_hours + 99) // 100 + 1)),
-            },
-        )
-        parsed = []
-        for item in rows or []:
-            ts = item.get("timestamp")
-            rate = item.get("fundingRate")
-            if ts is None or rate is None:
-                continue
-            parsed.append({"timestamp": self._utc(ts), "fundingRate": float(rate)})
+        if self._injected_exchange:
+            # Keep the injected CCXT path for deterministic unit tests.
+            requested_hours = max(1, (int(end_ms) - int(start_ms) + 3_599_999) // 3_600_000)
+            funding_limit = max(self.FUNDING_LIMIT, requested_hours + 2)
+            rows = self.exchange.fetch_funding_rate_history(
+                symbol,
+                since=int(start_ms),
+                limit=funding_limit,
+                params={
+                    "paginate": True,
+                    "paginationCalls": min(30, max(10, (requested_hours + 99) // 100 + 1)),
+                },
+            )
+            parsed = []
+            for item in rows or []:
+                ts = item.get("timestamp")
+                rate = item.get("fundingRate")
+                if ts is None or rate is None:
+                    continue
+                parsed.append({"timestamp": self._utc(ts), "fundingRate": float(rate)})
+        else:
+            # Use Bitget's documented V3 page-number cursor directly. CCXT's
+            # generic paginator was not reliably traversing this endpoint.
+            parsed = []
+            previous_oldest = None
+            for page in range(1, 101):
+                response = requests.get(
+                    "https://api.bitget.com/api/v3/market/history-fund-rate",
+                    params={
+                        "category": "USDT-FUTURES",
+                        "symbol": symbol.split("/")[0] + "USDT",
+                        "cursor": str(page),
+                        "limit": self.FUNDING_LIMIT,
+                    },
+                    timeout=30,
+                )
+                response.raise_for_status()
+                payload = response.json()
+                if str(payload.get("code", "")) != "00000":
+                    raise RuntimeError(f"bitget_funding_history_api_error:{payload}")
+                data = payload.get("data") or {}
+                batch = data.get("resultList") or []
+                if not batch:
+                    break
+                page_timestamps = []
+                for item in batch:
+                    ts = item.get("fundingRateTimestamp")
+                    rate = item.get("fundingRate")
+                    if ts is None or rate is None:
+                        continue
+                    timestamp_ms = int(ts)
+                    page_timestamps.append(timestamp_ms)
+                    parsed.append({
+                        "timestamp": self._utc(timestamp_ms),
+                        "fundingRate": float(rate),
+                    })
+                if not page_timestamps:
+                    raise RuntimeError(f"bitget_funding_page_missing_timestamps:{page}")
+                oldest = min(page_timestamps)
+                if previous_oldest is not None and oldest >= previous_oldest:
+                    raise RuntimeError(f"bitget_funding_pagination_stalled:page={page}")
+                previous_oldest = oldest
+                if oldest <= int(start_ms) or len(batch) < self.FUNDING_LIMIT:
+                    break
+                self.sleep(0.06)
         frame = pd.DataFrame(parsed)
         frame = self._require_range(
             frame, start_ms, end_ms, f"funding:{symbol}",
