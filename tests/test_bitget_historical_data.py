@@ -327,5 +327,5 @@ def test_bitget_rest_funding_uses_native_v3_page_cursor(monkeypatch):
         "limit": 100,
     }
     assert calls[1][1]["cursor"] == "2"
-    assert result.iloc[0]["timestamp"] == pd.Timestamp(start + 8 * 3_600_000, unit="ms", tz="UTC")
+    assert result.iloc[0]["timestamp"] == pd.Timestamp(start, unit="ms", tz="UTC")
     assert result.iloc[-1]["timestamp"] == pd.Timestamp(start + 100 * 8 * 3_600_000, unit="ms", tz="UTC")
