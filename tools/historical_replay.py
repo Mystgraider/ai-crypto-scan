@@ -488,7 +488,7 @@ def load_store(start: pd.Timestamp, end: pd.Timestamp) -> HistoricalStore:
             # aborting all three strategy replays or inventing hourly values.
             if not (
                 message.startswith("no_bitget_oi:")
-                or message.startswith("bitget_oi_starts_after_requested_range")
+                or (message.startswith("bitget_oi:") and message.endswith("_starts_after_requested_range"))
             ):
                 raise
             print(f"OI_UNAVAILABLE symbol={symbol} reason={message}")
