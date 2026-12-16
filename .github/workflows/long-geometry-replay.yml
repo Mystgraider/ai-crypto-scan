@@ -1,0 +1,74 @@
+name: LONG geometry replay (research only, isolated)
+
+# Re-runs the LONG-enabled replay with a wider LONG stop (RR preserved). Fixed anchor so windows are
+# identical to the original LONG replay (run 44008215684 = G0). Production and SHORT are untouched.
+on:
+  push:
+    branches: [research/long-geometry]
+    paths: [long_research/geometry_request.json]
+
+concurrency:
+  group: long-geometry-replay
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    name: LONG ${{ matrix.geom }} chunk (offset ${{ matrix.offset_days }}d)
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        geom: [g1, g2]
+        offset_days: [120, 110, 100, 90, 80, 70, 60, 50, 40, 30, 20, 10]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Replay and LONG override tests
+        run: python -m pytest -q tests/test_historical_replay_data_integrity.py tests/test_replay_long_research_switch.py tests/test_replay_long_geometry_override.py
+      - name: Select geometry
+        run: |
+          case "${{ matrix.geom }}" in
+            g1) echo 'GEOM_JSON={"sl_atr_mult":1.5,"tp1_atr_mult":3.75,"tp2_atr_mult":6.0,"tp3_atr_mult":9.0}' >> "$GITHUB_ENV" ;;
+            g2) echo 'GEOM_JSON={"sl_atr_mult":2.0,"tp1_atr_mult":5.0,"tp2_atr_mult":8.0,"tp3_atr_mult":12.0}' >> "$GITHUB_ENV" ;;
+            *) echo "unknown geometry"; exit 1 ;;
+          esac
+      - name: Run fixed 10-day LONG-enabled replay chunk
+        env:
+          BACKTEST_DAYS: "10"
+          BACKTEST_OFFSET_DAYS: ${{ matrix.offset_days }}
+          BACKTEST_ANCHOR_UTC: "2026-11-17T03:00:00+00:00"
+          BACKTEST_ALLOW_LONG: "1"
+          BACKTEST_LONG_GEOMETRY: ${{ env.GEOM_JSON }}
+          BOT_TOKEN: ""
+          CHAT_ID: ""
+        run: python tools/historical_replay.py
+      - name: Validate chunk metadata
+        env:
+          EXPECTED_OFFSET: ${{ matrix.offset_days }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          d=json.loads(Path("backtest_results.json").read_text(encoding="utf-8")); m=d["metadata"]
+          assert int(m["offset_days"])==int(os.environ["EXPECTED_OFFSET"]) and int(m["days"])==10
+          assert m["timeline_coverage"]["missing_scans"]==0 and m["long_signals_enabled"] is True
+          assert m.get("long_geometry_override"), m.get("long_geometry_override")
+          print(m["start"], m["end"], m["long_geometry_override"], sum(r["direction"]=="LONG" for r in d["results"]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: long-geom-${{ matrix.geom }}-chunk-${{ matrix.offset_days }}
+          path: backtest_results.json
+          if-no-files-found: error
+          retention-days: 21

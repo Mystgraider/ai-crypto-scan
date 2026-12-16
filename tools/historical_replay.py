@@ -756,6 +756,32 @@ def replay_direction_policy(allow_long: bool) -> list:
     return ["LONG", "SHORT"] if allow_long else ["SHORT"]
 
 
+LONG_GEOMETRY_KEYS = ("sl_atr_mult", "tp1_atr_mult", "tp2_atr_mult", "tp3_atr_mult")
+
+
+def long_geometry_overrides(allow_long: bool) -> dict:
+    """Research-only LONG SL/TP ATR multiples from BACKTEST_LONG_GEOMETRY (JSON).
+
+    Only the four LONG keys are accepted (SHORT uses short_* keys and is never
+    touched), LONG replay must be enabled, and the ladder must be sane. Unset
+    means no override, so default replay behavior is unchanged.
+    """
+    raw = os.getenv("BACKTEST_LONG_GEOMETRY", "").strip()
+    if not raw:
+        return {}
+    if not allow_long:
+        raise ValueError("BACKTEST_LONG_GEOMETRY requires BACKTEST_ALLOW_LONG=1")
+    data = json.loads(raw)
+    if not isinstance(data, dict) or set(data) != set(LONG_GEOMETRY_KEYS):
+        raise ValueError(f"BACKTEST_LONG_GEOMETRY must define exactly {LONG_GEOMETRY_KEYS}")
+    out = {k: float(data[k]) for k in LONG_GEOMETRY_KEYS}
+    if not all(v > 0 and v == v and v != float("inf") for v in out.values()):
+        raise ValueError("LONG geometry multiples must be positive finite numbers")
+    if not (out["tp1_atr_mult"] < out["tp2_atr_mult"] < out["tp3_atr_mult"]):
+        raise ValueError("LONG TP multiples must increase: tp1 < tp2 < tp3")
+    return out
+
+
 def run():
     import scanner_v5 as scanner
 
@@ -810,6 +836,11 @@ def run():
             raise RuntimeError(f"symbol_five_minute_coverage_failed:{symbol}:{exc}") from exc
 
     allow_long = allow_long_research()
+    geometry_overrides = long_geometry_overrides(allow_long)
+    if geometry_overrides:
+        from config import CONFIG as _CFG
+        _CFG.update(geometry_overrides)
+        print(f"LONG geometry override (research): {geometry_overrides}")
     original_long_signals_enabled = os.environ.get("LONG_SIGNALS_ENABLED")
     os.environ["LONG_SIGNALS_ENABLED"] = "true" if allow_long else "false"
 
@@ -1007,6 +1038,7 @@ def run():
             "same_candle_conflict_policy": "SL first, matching SignalTracker",
             "production_code_modified": False,
             "long_signals_enabled": allow_long,
+            "long_geometry_override": geometry_overrides,
             "replay_direction_policy": replay_direction_policy(allow_long),
             "harness_mode": "scanner_v5.main historical injection",
             "scan_cadence": "5m (matches .github/workflows/scanner.yml cron */5)",
