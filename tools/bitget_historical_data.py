@@ -139,56 +139,75 @@ class BitgetHistoricalData:
 
     def fetch_funding(self, symbol: str, start_ms: int, end_ms: int):
         symbol = self._symbol(symbol)
-        rows, cursor = [], int(start_ms)
-        while cursor <= end_ms:
-            batch = self.exchange.fetch_funding_rate_history(
-                symbol, since=cursor, limit=self.FUNDING_LIMIT
-            )
-            if not batch:
-                break
-            rows.extend(batch)
-            stamps = [int(x["timestamp"]) for x in batch if x.get("timestamp") is not None]
-            if not stamps:
-                raise RuntimeError("bitget_funding_missing_timestamps")
-            next_cursor = max(stamps) + 1
-            if next_cursor <= cursor:
-                raise RuntimeError("bitget_funding_pagination_stalled")
-            cursor = next_cursor
-            # Continue until the next request is empty or the requested range ends.
+        if end_ms <= start_ms:
+            raise ValueError("invalid_bitget_funding_range")
+
+        # CCXT's Bitget adapter defaults to one page (100 records). The
+        # incremental pageNo paginator must be explicitly enabled, and the
+        # requested total must cover the maximum possible hourly settlement
+        # cadence across the requested interval.
+        requested_hours = max(1, (int(end_ms) - int(start_ms) + 3_599_999) // 3_600_000)
+        funding_limit = max(self.FUNDING_LIMIT, requested_hours + 2)
+        rows = self.exchange.fetch_funding_rate_history(
+            symbol,
+            since=int(start_ms),
+            limit=funding_limit,
+            params={"paginate": True},
+        )
         parsed = []
-        for item in rows:
+        for item in rows or []:
             ts = item.get("timestamp")
             rate = item.get("fundingRate")
             if ts is None or rate is None:
                 continue
             parsed.append({"timestamp": self._utc(ts), "fundingRate": float(rate)})
         frame = pd.DataFrame(parsed)
-        frame = self._require_range(frame, start_ms, end_ms, f"funding:{symbol}", start_tolerance=pd.Timedelta(hours=8))
-        # Funding is normally every 8h, but Bitget contract schedules can vary;
-        # verify timestamps are ordered and unique without inventing cadence.
+        frame = self._require_range(
+            frame, start_ms, end_ms, f"funding:{symbol}",
+            start_tolerance=pd.Timedelta(hours=8),
+        )
         if frame.timestamp.duplicated().any():
             raise RuntimeError("duplicate_bitget_funding_timestamps")
         return frame
 
     def fetch_oi(self, symbol: str, start_ms: int, end_ms: int):
         symbol = self._symbol(symbol)
-        rows, cursor = [], int(start_ms)
-        while cursor <= end_ms:
-            batch = self.exchange.fetch_open_interest_history(
-                symbol, timeframe=self.OI_TIMEFRAME, since=cursor,
-                limit=self.CANDLE_LIMIT,
+        if self._injected_exchange:
+            rows = []
+            cursor = int(start_ms)
+            while cursor <= end_ms:
+                batch = self.exchange.fetch_open_interest_history(
+                    symbol, timeframe=self.OI_TIMEFRAME, since=cursor,
+                    limit=self.CANDLE_LIMIT,
+                )
+                if not batch:
+                    break
+                rows.extend(batch)
+                stamps = [int(x["timestamp"]) for x in batch if x.get("timestamp") is not None]
+                if not stamps:
+                    raise RuntimeError("bitget_oi_missing_timestamps")
+                next_cursor = max(stamps) + 1
+                if next_cursor <= cursor:
+                    raise RuntimeError("bitget_oi_pagination_stalled")
+                cursor = next_cursor
+        else:
+            # CCXT currently advertises fetchOpenInterestHistory as unsupported
+            # for Bitget. Use Bitget's documented public V3 history endpoint.
+            response = requests.get(
+                "https://api.bitget.com/api/v3/market/open-interest-history",
+                params={
+                    "symbol": symbol.split("/")[0] + "USDT",
+                    "period": self.OI_TIMEFRAME,
+                },
+                timeout=30,
             )
-            if not batch:
-                break
-            rows.extend(batch)
-            stamps = [int(x["timestamp"]) for x in batch if x.get("timestamp") is not None]
-            if not stamps:
-                raise RuntimeError("bitget_oi_missing_timestamps")
-            next_cursor = max(stamps) + 1
-            if next_cursor <= cursor:
-                raise RuntimeError("bitget_oi_pagination_stalled")
-            cursor = next_cursor
-            # Continue until the next request is empty or the requested range ends.
+            response.raise_for_status()
+            payload = response.json()
+            if str(payload.get("code", "")) != "00000":
+                raise RuntimeError(f"bitget_oi_history_api_error:{payload}")
+            data = payload.get("data") or {}
+            rows = data.get("list") or []
+
         parsed = []
         for item in rows:
             ts = item.get("timestamp")
@@ -209,3 +228,4 @@ class BitgetHistoricalData:
         if (frame.sumOpenInterestValue <= 0).any():
             raise RuntimeError("invalid_bitget_oi_values")
         return frame
+
