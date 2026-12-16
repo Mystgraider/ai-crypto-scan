@@ -1,6 +1,9 @@
 name: LONG Strategy 7-Day Bitget Research Replay
 
 on:
+  push:
+    branches:
+      - research/bitget-only-long-sandbox-v2-dec14
   pull_request:
     types: [synchronize, reopened]
     branches:
