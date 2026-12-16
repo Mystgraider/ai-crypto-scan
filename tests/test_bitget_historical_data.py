@@ -190,7 +190,7 @@ def test_bitget_rest_history_splits_ranges_into_max_100_candle_pages(monkeypatch
     start = ms("2026-12-01T00:00:00Z")
     step = 3_600_000
     all_rows = [
-        [start + i * step, 100, 103, 99, 102 + i, 10]
+        [start + i * step, 100, 400, 90, 102 + i, 10]
         for i in range(205)
     ]
     requests_seen = []
