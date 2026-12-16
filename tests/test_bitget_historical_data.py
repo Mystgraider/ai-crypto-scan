@@ -11,6 +11,7 @@ class FakeBitget:
         self.oi = oi or []
         self.candle_page_size = candle_page_size
         self.metrics_page_size = metrics_page_size
+        self.funding_calls = []
 
     def fetch_ohlcv(self, symbol, timeframe, since, limit, params=None):
         rows = sorted(
@@ -20,11 +21,14 @@ class FakeBitget:
         page_size = self.candle_page_size or limit
         return rows[:min(limit, page_size)]
 
-    def fetch_funding_rate_history(self, symbol, since, limit):
+    def fetch_funding_rate_history(self, symbol, since, limit, params=None):
+        self.funding_calls.append({"since": since, "limit": limit, "params": params or {}})
         rows = sorted(
             (row for row in self.funding if row["timestamp"] >= since),
             key=lambda row: row["timestamp"],
         )
+        if (params or {}).get("paginate"):
+            return rows[:limit]
         page_size = self.metrics_page_size or limit
         return rows[:min(limit, page_size)]
 
@@ -107,6 +111,56 @@ def test_bitget_funding_continues_after_short_nonterminal_page():
     result = provider.fetch_funding("ETH/USDT:USDT", start, start + 8 * 3_600_000)
 
     assert list(result["fundingRate"]) == [0.0001, -0.0002]
+
+
+
+def test_bitget_funding_enables_ccxt_incremental_pagination_and_sized_limit():
+    start = ms("2026-12-01T00:00:00Z")
+    rows = [
+        {"timestamp": start, "fundingRate": 0.0001},
+        {"timestamp": start + 8 * 3_600_000, "fundingRate": -0.0002},
+    ]
+    exchange = FakeBitget(funding=rows)
+    provider = BitgetHistoricalData(exchange=exchange, sleep=lambda _: None)
+
+    result = provider.fetch_funding("ETH/USDT:USDT", start, start + 30 * 24 * 3_600_000)
+
+    assert len(result) == 2
+    assert exchange.funding_calls[0]["params"] == {"paginate": True}
+    assert exchange.funding_calls[0]["limit"] >= 30 * 24
+
+
+def test_bitget_rest_oi_history_uses_v3_endpoint_and_validates_coverage(monkeypatch):
+    from tools import bitget_historical_data as module
+
+    start = ms("2026-12-01T00:00:00Z")
+    rows = [
+        {"timestamp": str(start), "openInterestValue": "1000000"},
+        {"timestamp": str(start + 3_600_000), "openInterestValue": "1100000"},
+    ]
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"code": "00000", "data": {"list": rows}}
+
+    captured = {}
+
+    def fake_get(url, params, timeout):
+        captured.update({"url": url, "params": params, "timeout": timeout})
+        return Response()
+
+    monkeypatch.setattr(module.requests, "get", fake_get)
+    provider = BitgetHistoricalData(exchange=FakeBitget(), sleep=lambda _: None)
+    provider._injected_exchange = False
+
+    result = provider.fetch_oi("ETH/USDT:USDT", start, start + 3_600_000)
+
+    assert captured["url"].endswith("/api/v3/market/open-interest-history")
+    assert captured["params"] == {"symbol": "ETHUSDT", "period": "1h"}
+    assert list(result["sumOpenInterestValue"]) == [1_000_000, 1_100_000]
 
 
 def test_bitget_oi_continues_after_short_nonterminal_page():
