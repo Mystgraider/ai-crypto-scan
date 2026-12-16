@@ -1,4 +1,4 @@
-name: LONG Strategy 30-Day Bitget Research Replay
+name: LONG Strategy 7-Day Bitget Research Replay
 
 on:
   push:
@@ -59,7 +59,7 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { strategy: long_pullback_reclaim, rrce: "off", chunk: recent, end_offset_days: 35 }
+          - { strategy: long_pullback_reclaim, rrce: "off", chunk: recent, end_offset_days: 0 }
           - { strategy: donchian_momentum, rrce: "off", chunk: recent, end_offset_days: 35 }
           - { strategy: breakout_retest, rrce: "off", chunk: recent, end_offset_days: 35 }
     env:
@@ -68,7 +68,7 @@ jobs:
       LONG_RESEARCH_PROFILE: ${{ matrix.strategy }}
       LONG_RRCE_MODE: ${{ matrix.rrce }}
       LONG_RESEARCH_TELEMETRY: "1"
-      BACKTEST_DAYS: "30"
+      BACKTEST_DAYS: "7"
       BACKTEST_END_OFFSET_DAYS: ${{ matrix.end_offset_days }}
       BACKTEST_ANCHOR_UTC: ${{ needs.prepare.outputs.replay_anchor_utc }}
     steps:
@@ -83,7 +83,7 @@ jobs:
           pip install -r requirements.txt
       - name: Run strategy, RRCE isolation, and replay boundary tests
         run: python -m pytest -q tests/test_long_strategy_lab.py tests/test_long_gate.py tests/test_historical_replay_direction.py tests/test_bitget_historical_data.py
-      - name: Run isolated 30-day LONG RRCE-off replay
+      - name: Run isolated 7-day LONG RRCE-off replay
         run: |
           set -o pipefail
           python tools/historical_replay.py 2>&1 | tee long_strategy_rrce_off.log
@@ -91,7 +91,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: long-lab-${{ matrix.strategy }}-rrce-off-recent-30d
+          name: long-lab-${{ matrix.strategy }}-rrce-off-recent-7d
           path: |
             backtest_results.json
             long_strategy_rrce_off.log
@@ -125,19 +125,19 @@ jobs:
               assert strategy not in found, f"duplicate_strategy:{strategy}"
               assert meta["replay_direction"] == "LONG"
               assert meta["long_rrce_mode"] == "off"
-              assert int(meta["days"]) == 30
-              assert int(meta["end_offset_days"]) == 35
+              assert int(meta["days"]) == 7
+              assert int(meta["end_offset_days"]) == 0
               assert int(meta["candidate_funnel_scans"]) > 0
               assert len(payload.get("candidate_funnel", [])) == int(meta["candidate_funnel_scans"])
               found[strategy] = payload["summary"]
 
           assert set(found) == expected, f"missing_strategy_outputs:{sorted(expected - set(found))}"
           print(json.dumps(found, indent=2))
-          print("PASS: three complete 30-day Bitget LONG outputs; RRCE OFF")
+          print("PASS: three complete 7-day Bitget LONG outputs; RRCE OFF")
           PY
       - name: Upload three-strategy comparison inputs
         uses: actions/upload-artifact@v4
         with:
-          name: long-strategy-bitget-rrce-off-30d
+          name: long-strategy-bitget-rrce-off-7d
           path: strategy_results/
           retention-days: 30
