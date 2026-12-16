@@ -462,7 +462,11 @@ def historical_outcome(signal: dict, future_5m: pd.DataFrame, expiry_hours: int 
 def load_store(start: pd.Timestamp, end: pd.Timestamp) -> HistoricalStore:
     fetch_start = start - pd.Timedelta(hours=WARMUP_HOURS)
     start_ms = int(fetch_start.timestamp() * 1000)
-    end_ms = int((end + pd.Timedelta(hours=72)).timestamp() * 1000)
+    # Candle outcomes need a 72-hour forward window, but funding and OI
+    # are signal-time features only. Requesting them through the future
+    # outcome horizon guarantees a false coverage failure for OI.
+    market_end_ms = int(end.timestamp() * 1000)
+    outcome_end_ms = int((end + pd.Timedelta(hours=72)).timestamp() * 1000)
     candles = {}
     funding = {}
     oi = {}
@@ -470,10 +474,10 @@ def load_store(start: pd.Timestamp, end: pd.Timestamp) -> HistoricalStore:
     for symbol in DATA_SYMBOLS:
         for key, interval in INTERVALS.items():
             print(f"Downloading Bitget {symbol} {interval}...")
-            candles[(symbol, key)] = fetch_klines(symbol, interval, start_ms, end_ms)
+            candles[(symbol, key)] = fetch_klines(symbol, interval, start_ms, outcome_end_ms)
 
-        funding[symbol] = fetch_funding(symbol, start_ms, end_ms)
-        oi[symbol] = fetch_oi(symbol, start_ms, end_ms)
+        funding[symbol] = fetch_funding(symbol, start_ms, market_end_ms)
+        oi[symbol] = fetch_oi(symbol, start_ms, market_end_ms)
 
     return HistoricalStore(candles=candles, funding=funding, oi=oi, end=end)
 
