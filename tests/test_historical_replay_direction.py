@@ -578,3 +578,41 @@ def test_merge_replay_chunks_supports_three_contiguous_30d_windows_and_funnel():
     assert len(combined["metadata"]["chunks"]) == 3
     assert combined["metadata"]["candidate_funnel_scans"] == 3
     assert len(combined["candidate_funnel"]) == 3
+
+
+def test_load_store_uses_forward_horizon_only_for_candles(monkeypatch):
+    import pandas as pd
+    import tools.historical_replay as replay
+
+    start = pd.Timestamp("2026-12-01T00:00:00Z")
+    end = pd.Timestamp("2026-12-08T00:00:00Z")
+    calls = {"candles": [], "funding": [], "oi": []}
+
+    monkeypatch.setattr(replay, "DATA_SYMBOLS", ["ETH/USDT:USDT"])
+    monkeypatch.setattr(replay, "INTERVALS", {"1h": "1h"})
+    monkeypatch.setattr(replay, "WARMUP_HOURS", 480)
+
+    def fake_klines(symbol, timeframe, start_ms, end_ms):
+        calls["candles"].append((start_ms, end_ms))
+        return pd.DataFrame()
+
+    def fake_funding(symbol, start_ms, end_ms):
+        calls["funding"].append((start_ms, end_ms))
+        return pd.DataFrame()
+
+    def fake_oi(symbol, start_ms, end_ms):
+        calls["oi"].append((start_ms, end_ms))
+        return pd.DataFrame()
+
+    monkeypatch.setattr(replay, "fetch_klines", fake_klines)
+    monkeypatch.setattr(replay, "fetch_funding", fake_funding)
+    monkeypatch.setattr(replay, "fetch_oi", fake_oi)
+
+    replay.load_store(start, end)
+
+    expected_start = int((start - pd.Timedelta(hours=480)).timestamp() * 1000)
+    expected_market_end = int(end.timestamp() * 1000)
+    expected_outcome_end = int((end + pd.Timedelta(hours=72)).timestamp() * 1000)
+    assert calls["candles"] == [(expected_start, expected_outcome_end)]
+    assert calls["funding"] == [(expected_start, expected_market_end)]
+    assert calls["oi"] == [(expected_start, expected_market_end)]
