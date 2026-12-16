@@ -1,9 +1,10 @@
 name: LONG Strategy 7-Day Bitget Research Replay
 
 on:
-  push:
+  pull_request:
+    types: [synchronize, reopened]
     branches:
-      - research/bitget-only-long-sandbox-v2-dec14
+      - research/long-strategy-lab-dec11
     paths:
       - "scanner_v5.py"
       - "config.py"
