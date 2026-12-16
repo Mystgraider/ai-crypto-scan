@@ -46,9 +46,9 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { strategy: long_pullback_reclaim, rrce: "off", chunk: recent, end_offset_days: 0 }
-          - { strategy: donchian_momentum, rrce: "off", chunk: recent, end_offset_days: 0 }
-          - { strategy: breakout_retest, rrce: "off", chunk: recent, end_offset_days: 0 }
+          - { strategy: long_pullback_reclaim, rrce: "off", chunk: recent, end_offset_days: 4 }
+          - { strategy: donchian_momentum, rrce: "off", chunk: recent, end_offset_days: 4 }
+          - { strategy: breakout_retest, rrce: "off", chunk: recent, end_offset_days: 4 }
     env:
       PYTHONUNBUFFERED: "1"
       REPLAY_DIRECTION: "LONG"
@@ -113,7 +113,7 @@ jobs:
               assert meta["replay_direction"] == "LONG"
               assert meta["long_rrce_mode"] == "off"
               assert int(meta["days"]) == 7
-              assert int(meta["end_offset_days"]) == 0
+              assert int(meta["end_offset_days"]) == 4
               assert int(meta["candidate_funnel_scans"]) > 0
               assert len(payload.get("candidate_funnel", [])) == int(meta["candidate_funnel_scans"])
               found[strategy] = payload["summary"]
