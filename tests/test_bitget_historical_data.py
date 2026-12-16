@@ -182,3 +182,44 @@ def test_bitget_rest_history_pagination_includes_exclusive_cursor_boundary(monke
     assert captured["endTime"] == start + 2 * step
     assert len(result) == 2
     assert list(result["close"]) == [102, 103]
+
+
+def test_bitget_rest_history_splits_ranges_into_max_100_candle_pages(monkeypatch):
+    from tools import bitget_historical_data as module
+
+    start = ms("2026-12-01T00:00:00Z")
+    step = 3_600_000
+    all_rows = [
+        [start + i * step, 100, 103, 99, 102 + i, 10]
+        for i in range(205)
+    ]
+    requests_seen = []
+
+    class Response:
+        def __init__(self, data):
+            self.data = data
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"code": "00000", "data": self.data}
+
+    def fake_get(url, params, timeout):
+        requests_seen.append(dict(params))
+        selected = [row for row in all_rows if params["startTime"] < row[0] < params["endTime"]]
+        return Response(list(reversed(selected[:100])))
+
+    monkeypatch.setattr(module.requests, "get", fake_get)
+    provider = BitgetHistoricalData(exchange=FakeBitget(), sleep=lambda _: None)
+    provider._injected_exchange = False
+
+    result = provider.fetch_klines("ETH/USDT:USDT", "1h", start, start + 204 * step)
+
+    assert len(requests_seen) == 3
+    assert all(request["limit"] == 100 for request in requests_seen)
+    assert len(result) == 205
+    assert result.iloc[0]["close"] == 102
+    assert result.iloc[-1]["close"] == 306
+    assert requests_seen[0]["endTime"] == start + 100 * step
+    assert requests_seen[1]["startTime"] == start + 99 * step - 1
