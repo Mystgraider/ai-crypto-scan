@@ -152,7 +152,10 @@ class BitgetHistoricalData:
             symbol,
             since=int(start_ms),
             limit=funding_limit,
-            params={"paginate": True},
+            params={
+                "paginate": True,
+                "paginationCalls": min(30, max(10, (requested_hours + 99) // 100 + 1)),
+            },
         )
         parsed = []
         for item in rows or []:
