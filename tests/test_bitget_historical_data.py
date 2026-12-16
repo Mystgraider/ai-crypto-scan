@@ -126,7 +126,8 @@ def test_bitget_funding_enables_ccxt_incremental_pagination_and_sized_limit():
     result = provider.fetch_funding("ETH/USDT:USDT", start, start + 30 * 24 * 3_600_000)
 
     assert len(result) == 2
-    assert exchange.funding_calls[0]["params"] == {"paginate": True}
+    assert exchange.funding_calls[0]["params"]["paginate"] is True
+    assert exchange.funding_calls[0]["params"]["paginationCalls"] >= 10
     assert exchange.funding_calls[0]["limit"] >= 30 * 24
 
 
