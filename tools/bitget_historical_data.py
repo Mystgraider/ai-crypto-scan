@@ -44,7 +44,13 @@ class BitgetHistoricalData:
         lower, upper = BitgetHistoricalData._utc(start_ms), BitgetHistoricalData._utc(end_ms)
         frame = frame[(frame.timestamp >= lower) & (frame.timestamp <= upper)].reset_index(drop=True)
         if frame.empty:
-            raise RuntimeError(f"no_bitget_{label}_in_requested_range")
+            raw_min = frame.timestamp.min().isoformat() if not frame.empty else "none"
+            raw_max = frame.timestamp.max().isoformat() if not frame.empty else "none"
+            raise RuntimeError(
+                f"no_bitget_{label}_in_requested_range:"
+                f"requested_start={lower.isoformat()}:requested_end={upper.isoformat()}:"
+                f"returned_rows={len(frame)}:returned_min={raw_min}:returned_max={raw_max}"
+            )
         if interval is not None:
             delta = pd.Timedelta(interval)
             expected = pd.date_range(start=lower.ceil(delta), end=upper.floor(delta), freq=delta)
@@ -210,6 +216,25 @@ class BitgetHistoricalData:
                 raise RuntimeError(f"bitget_oi_history_api_error:{payload}")
             data = payload.get("data") or {}
             rows = data.get("list") or []
+            if not rows:
+                raise RuntimeError(
+                    "bitget_oi_history_empty_response:"
+                    f"symbol={symbol}:period={self.OI_TIMEFRAME}:"
+                    f"response_code={payload.get('code')}:"
+                    f"response_message={payload.get('msg')}:"
+                    f"data_keys={sorted(data.keys()) if isinstance(data, dict) else type(data).__name__}"
+                )
+            raw_timestamps = [
+                int(item["timestamp"]) for item in rows
+                if isinstance(item, dict) and item.get("timestamp") is not None
+            ]
+            print(
+                "BITGET_OI_DIAGNOSTIC "
+                f"symbol={symbol} period={self.OI_TIMEFRAME} rows={len(rows)} "
+                f"requested_start_ms={int(start_ms)} requested_end_ms={int(end_ms)} "
+                f"returned_min_ms={min(raw_timestamps) if raw_timestamps else 'none'} "
+                f"returned_max_ms={max(raw_timestamps) if raw_timestamps else 'none'}"
+            )
 
         parsed = []
         for item in rows:
