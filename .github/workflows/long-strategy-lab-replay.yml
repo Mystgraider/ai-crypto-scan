@@ -79,7 +79,7 @@ jobs:
           name: long-lab-${{ matrix.strategy }}-rrce-off-recent-30d
           path: |
             backtest_results.json
-            long_strategy_rrce_lab.log
+            long_strategy_rrce_off.log
           if-no-files-found: warn
           retention-days: 30
 
