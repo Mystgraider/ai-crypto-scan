@@ -477,7 +477,22 @@ def load_store(start: pd.Timestamp, end: pd.Timestamp) -> HistoricalStore:
             candles[(symbol, key)] = fetch_klines(symbol, interval, start_ms, outcome_end_ms)
 
         funding[symbol] = fetch_funding(symbol, start_ms, market_end_ms)
-        oi[symbol] = fetch_oi(symbol, start_ms, market_end_ms)
+        try:
+            oi[symbol] = fetch_oi(symbol, start_ms, market_end_ms)
+        except RuntimeError as exc:
+            message = str(exc)
+            # OI is supporting evidence, not a hard signal gate. Bitget's
+            # documented history endpoint has no time-range/cursor parameters;
+            # if the requested historical window is outside its returned
+            # observations, preserve that absence explicitly instead of
+            # aborting all three strategy replays or inventing hourly values.
+            if not (
+                message.startswith("no_bitget_oi:")
+                or message.startswith("bitget_oi_starts_after_requested_range")
+            ):
+                raise
+            print(f"OI_UNAVAILABLE symbol={symbol} reason={message}")
+            oi[symbol] = pd.DataFrame(columns=["timestamp", "sumOpenInterestValue"])
 
     return HistoricalStore(candles=candles, funding=funding, oi=oi, end=end)
 
