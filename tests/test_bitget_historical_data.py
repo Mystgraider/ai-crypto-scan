@@ -222,4 +222,4 @@ def test_bitget_rest_history_splits_ranges_into_max_100_candle_pages(monkeypatch
     assert result.iloc[0]["close"] == 102
     assert result.iloc[-1]["close"] == 306
     assert requests_seen[0]["endTime"] == start + 100 * step
-    assert requests_seen[1]["startTime"] == start + 99 * step - 1
+    assert requests_seen[1]["startTime"] == start + 100 * step - 1
