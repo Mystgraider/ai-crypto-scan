@@ -1,6 +1,21 @@
 name: LONG Strategy 30-Day Bitget Research Replay
 
 on:
+  push:
+    branches:
+      - research/bitget-only-long-sandbox-v2-dec14
+    paths:
+      - "scanner_v5.py"
+      - "config.py"
+      - "engines/long_gate.py"
+      - "engines/long_strategy_lab.py"
+      - "tools/historical_replay.py"
+      - "tools/merge_replay_chunks.py"
+      - "tests/test_long_strategy_lab.py"
+      - "tests/test_historical_replay_direction.py"
+      - "tools/bitget_historical_data.py"
+      - "tests/test_bitget_historical_data.py"
+      - ".github/workflows/long-strategy-lab-replay.yml"
   pull_request:
     paths:
       - "scanner_v5.py"
