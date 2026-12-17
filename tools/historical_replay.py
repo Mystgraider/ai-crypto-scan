@@ -29,18 +29,22 @@ import math
 import os
 import re
 import time
-import urllib.parse
-import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
 
 
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in os.sys.path:
     os.sys.path.insert(0, str(ROOT))
+
+try:
+    from bitget_historical_data import BitgetHistoricalData
+except ModuleNotFoundError:
+    from tools.bitget_historical_data import BitgetHistoricalData
 RESULTS = ROOT / "backtest_results.json"
 SYMBOLS = [
     "ETH/USDT:USDT",
@@ -77,8 +81,14 @@ LONG_RESEARCH_PROFILE = (
 )
 LONG_RRCE_MODE = _LONG_RRCE_MODE if REPLAY_DIRECTION == "LONG" else "on"
 WARMUP_HOURS = 480 if REPLAY_DIRECTION == "LONG" else 120
-BINANCE = "https://fapi.binance.com/fapi/v1"
-BINANCE_DATA = "https://fapi.binance.com/futures/data"
+_BITGET_DATA = None
+
+
+def _bitget_data():
+    global _BITGET_DATA
+    if _BITGET_DATA is None:
+        _BITGET_DATA = BitgetHistoricalData()
+    return _BITGET_DATA
 
 
 def calculate_replay_window(now, days: int, end_offset_days: int = 0):
@@ -158,256 +168,20 @@ class ReplayCooldown:
         self.last_signal_at[symbol] = pd.Timestamp(now)
 
 
-def symbol_to_binance(symbol: str) -> str:
-    """Convert ccxt perpetual symbols to Binance Vision archive symbols."""
-    base = symbol.split("/")[0]
-    return f"{base}USDT"
-
-
-def http_json(url: str, params: dict) -> list | dict:
-    query = urllib.parse.urlencode(params)
-    req = urllib.request.Request(
-        url + "?" + query,
-        headers={"User-Agent": "ai-crypto-scan-backtest/1.0"},
-    )
-    with urllib.request.urlopen(req, timeout=30) as response:
-        return json.loads(response.read().decode("utf-8"))
-
-
-BINANCE_VISION = "https://data.binance.vision/data/futures/um"
-
-
-def _archive_url(kind: str, symbol: str, interval: str, day: pd.Timestamp) -> str:
-    date = day.strftime("%Y-%m-%d")
-    return (
-        f"{BINANCE_VISION}/daily/{kind}/{symbol}/{interval}/"
-        f"{symbol}-{interval}-{date}.zip"
-    )
-
-
-def _download_archive_csv(url: str) -> pd.DataFrame | None:
-    try:
-        req = urllib.request.Request(
-            url,
-            headers={"User-Agent": "ai-crypto-scan-backtest/1.0"},
-        )
-        with urllib.request.urlopen(req, timeout=30) as response:
-            payload = response.read()
-    except Exception:
-        return None
-
-    import io
-    import zipfile
-
-    try:
-        with zipfile.ZipFile(io.BytesIO(payload)) as zf:
-            csv_names = [n for n in zf.namelist() if n.lower().endswith(".csv")]
-            if not csv_names:
-                return None
-            with zf.open(csv_names[0]) as fh:
-                return pd.read_csv(fh)
-    except Exception:
-        return None
-
-
-def _day_range(start_ms: int, end_ms: int) -> list[pd.Timestamp]:
-    start = pd.to_datetime(start_ms, unit="ms", utc=True).floor("D")
-    end = pd.to_datetime(end_ms, unit="ms", utc=True).floor("D")
-    return list(pd.date_range(start, end, freq="D", tz="UTC"))
-
-
-def _normalize_kline_rows(rows: list, start_ms: int, end_ms: int) -> pd.DataFrame:
-    if not rows:
-        return pd.DataFrame(columns=["timestamp", "open", "high", "low", "close", "volume"])
-    out = pd.DataFrame(rows)
-    if out.shape[1] < 6:
-        raise RuntimeError("invalid_klines_payload")
-    out = out.iloc[:, :6].copy()
-    out.columns = ["timestamp", "open", "high", "low", "close", "volume"]
-    out["timestamp"] = pd.to_numeric(out["timestamp"], errors="coerce")
-    out["timestamp"] = pd.to_datetime(out["timestamp"], unit="ms", utc=True, errors="coerce")
-    for col in ("open", "high", "low", "close", "volume"):
-        out[col] = pd.to_numeric(out[col], errors="coerce")
-    out = out.dropna(subset=["timestamp", "open", "high", "low", "close", "volume"])
-    out = out[(out["timestamp"] >= pd.to_datetime(start_ms, unit="ms", utc=True)) &
-              (out["timestamp"] <= pd.to_datetime(end_ms, unit="ms", utc=True))]
-    if (out[["open", "high", "low", "close", "volume"]] < 0).any().any():
-        raise RuntimeError("negative_ohlcv_value")
-    invalid = (out["high"] < out[["open", "close", "low"]].max(axis=1)) | (out["low"] > out[["open", "close", "high"]].min(axis=1))
-    if invalid.any():
-        raise RuntimeError("invalid_ohlcv_range")
-    return out.drop_duplicates("timestamp").sort_values("timestamp").reset_index(drop=True)
-
-
-def _fetch_rest_klines(symbol: str, interval: str, start_ms: int, end_ms: int) -> pd.DataFrame:
-    rows, cursor = [], int(start_ms)
-    while cursor <= int(end_ms):
-        batch = http_json(f"{BINANCE}/klines", {
-            "symbol": symbol, "interval": interval, "startTime": cursor,
-            "endTime": int(end_ms), "limit": 1500,
-        })
-        if not isinstance(batch, list) or not batch:
-            break
-        rows.extend(batch)
-        next_cursor = int(batch[-1][0]) + int(INTERVAL_DELTAS[interval].total_seconds() * 1000)
-        if next_cursor <= cursor:
-            raise RuntimeError("binance_klines_pagination_stalled")
-        cursor = next_cursor
-        if len(batch) < 1500:
-            break
-    return _normalize_kline_rows(rows, start_ms, end_ms)
-
-
 def fetch_klines(symbol: str, interval: str, start_ms: int, end_ms: int) -> pd.DataFrame:
-    frames = []
-    today = pd.Timestamp.now(tz="UTC").floor("D")
-    for day in _day_range(start_ms, end_ms):
-        day_start = int(day.timestamp() * 1000)
-        day_end = min(int((day + pd.Timedelta(days=1)).timestamp() * 1000) - 1, int(end_ms))
-        if day >= today:
-            part = _fetch_rest_klines(symbol, interval, max(start_ms, day_start), day_end)
-        else:
-            raw = _download_archive_csv(_archive_url("klines", symbol, interval, day))
-            if raw is None or raw.empty:
-                raise RuntimeError(f"missing_historical_klines_archive:{symbol}:{interval}:{day.date()}")
-            if "open_time" in raw.columns:
-                required = ["open_time", "open", "high", "low", "close", "volume"]
-                if not set(required).issubset(raw.columns):
-                    raise RuntimeError("invalid_klines_archive_columns")
-                raw = raw[required].copy()
-                raw.columns = ["timestamp", "open", "high", "low", "close", "volume"]
-            else:
-                if len(raw.columns) < 6:
-                    raise RuntimeError("invalid_klines_archive_columns")
-                raw = raw.iloc[:, :6].copy()
-                raw.columns = ["timestamp", "open", "high", "low", "close", "volume"]
-            raw["timestamp"] = pd.to_numeric(raw["timestamp"], errors="coerce")
-            raw["timestamp"] = pd.to_datetime(raw["timestamp"], unit="ms", utc=True, errors="coerce")
-            for col in ("open", "high", "low", "close", "volume"):
-                raw[col] = pd.to_numeric(raw[col], errors="coerce")
-            part = raw.dropna(subset=["timestamp", "open", "high", "low", "close", "volume"])
-            part = part[(part["timestamp"] >= pd.to_datetime(max(start_ms, day_start), unit="ms", utc=True)) &
-                        (part["timestamp"] <= pd.to_datetime(day_end, unit="ms", utc=True))]
-        if not part.empty:
-            frames.append(part)
-    if not frames:
-        raise RuntimeError(f"no_klines:{symbol}:{interval}")
-    result = pd.concat(frames, ignore_index=True).sort_values("timestamp")
-    if result["timestamp"].duplicated().any():
-        duplicated = result[result["timestamp"].duplicated(keep=False)]
-        if duplicated.drop_duplicates().shape[0] != duplicated.shape[0]:
-            raise RuntimeError(f"conflicting_duplicate_klines:{symbol}:{interval}")
-        result = result.drop_duplicates("timestamp")
-    result = result.reset_index(drop=True)
-    delta = INTERVAL_DELTAS[interval]
-    expected = pd.date_range(
-        start=pd.to_datetime(start_ms, unit="ms", utc=True).ceil(delta),
-        end=pd.to_datetime(end_ms, unit="ms", utc=True).floor(delta),
-        freq=delta,
-    )
-    present = pd.DatetimeIndex(result["timestamp"])
-    missing = expected.difference(present)
-    if len(missing):
-        raise RuntimeError(f"klines_gap:{symbol}:{interval}:{missing[0].isoformat()}")
-    return result
-
-def _normalize_funding_frame(raw: pd.DataFrame, start_ms: int, end_ms: int) -> pd.DataFrame:
-    time_col = next((c for c in ("fundingTime", "calc_time", "calcTime", "timestamp") if c in raw.columns), None)
-    rate_col = next((c for c in ("fundingRate", "funding_rate", "last_funding_rate", "lastFundingRate") if c in raw.columns), None)
-    if not time_col or not rate_col:
-        raise RuntimeError("invalid_funding_columns")
-    values = raw[time_col]
-    numeric = pd.to_numeric(values, errors="coerce")
-    if numeric.notna().any():
-        timestamps = pd.to_datetime(numeric, unit="ms", utc=True, errors="coerce")
-    else:
-        timestamps = pd.to_datetime(values, utc=True, errors="coerce")
-    out = pd.DataFrame({
-        "timestamp": timestamps,
-        "fundingRate": pd.to_numeric(raw[rate_col], errors="coerce"),
-    }).dropna()
-    lower = pd.to_datetime(start_ms, unit="ms", utc=True)
-    upper = pd.to_datetime(end_ms, unit="ms", utc=True)
-    return out[(out["timestamp"] >= lower) & (out["timestamp"] <= upper)].drop_duplicates("timestamp").sort_values("timestamp").reset_index(drop=True)
+    """Fetch strictly validated Bitget USDT-perpetual candles."""
+    return _bitget_data().fetch_klines(symbol, interval, start_ms, end_ms)
 
 
 def fetch_funding(symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
-    frames = []
-    start = pd.to_datetime(start_ms, unit="ms", utc=True).to_period("M").to_timestamp().tz_localize("UTC")
-    end = pd.to_datetime(end_ms, unit="ms", utc=True).to_period("M").to_timestamp().tz_localize("UTC")
-    for month in pd.date_range(start, end, freq="MS", tz="UTC"):
-        date = month.strftime("%Y-%m")
-        url = f"{BINANCE_VISION}/monthly/fundingRate/{symbol}/{symbol}-fundingRate-{date}.zip"
-        raw = _download_archive_csv(url)
-        if raw is None or raw.empty:
-            raise RuntimeError(f"missing_historical_funding_archive:{symbol}:{date}")
-        frames.append(_normalize_funding_frame(raw, start_ms, end_ms))
-    if not frames:
-        return pd.DataFrame(columns=["timestamp", "fundingRate"])
-    result = pd.concat(frames, ignore_index=True).drop_duplicates("timestamp").sort_values("timestamp").reset_index(drop=True)
-    if result.empty:
-        raise RuntimeError(f"no_funding_data:{symbol}")
-    return result
-
-def _parse_metrics_timestamps(values: pd.Series, start_ms: int, end_ms: int) -> pd.Series:
-    text = values.astype(str).str.strip()
-    numeric = pd.to_numeric(values, errors="coerce")
-    numeric = numeric.where(numeric.abs() < 1e18)
-    # Do not let numeric epoch strings be interpreted as nanoseconds by the
-    # general datetime parser; only parse genuinely textual timestamps here.
-    parsed_text = pd.to_datetime(text.where(numeric.isna()), utc=True, errors="coerce")
-    valid = numeric.dropna()
-    if valid.empty:
-        numeric_dates = pd.Series(pd.NaT, index=values.index, dtype="datetime64[ns, UTC]")
-    else:
-        unit = "us" if valid.abs().median() > 1e14 else "ms"
-        scale = 1_000_000 if unit == "us" else 1_000
-        bounded = numeric.where(numeric.between(int(start_ms) * (scale // 1000), int(end_ms) * (scale // 1000)))
-        numeric_dates = pd.to_datetime(bounded, unit=unit, utc=True, errors="coerce")
-    return parsed_text.fillna(numeric_dates)
-
-
-def _normalize_oi_frame(raw: pd.DataFrame, start_ms: int, end_ms: int) -> pd.DataFrame:
-    time_col = next((c for c in ("create_time", "timestamp") if c in raw.columns), None)
-    value_col = next((c for c in ("sum_open_interest_value", "sumOpenInterestValue") if c in raw.columns), None)
-    if not time_col or not value_col:
-        raise RuntimeError("invalid_oi_columns")
-    out = pd.DataFrame({
-        "timestamp": _parse_metrics_timestamps(raw[time_col], start_ms, end_ms),
-        "sumOpenInterestValue": pd.to_numeric(raw[value_col], errors="coerce"),
-    }).dropna()
-    # Binance metrics become available five minutes after their observation time.
-    out["timestamp"] = out["timestamp"] + pd.Timedelta(minutes=5)
-    lower = pd.to_datetime(start_ms, unit="ms", utc=True)
-    upper = pd.to_datetime(end_ms, unit="ms", utc=True)
-    return out[(out["timestamp"] >= lower) & (out["timestamp"] <= upper)].sort_values("timestamp")
+    """Fetch Bitget historical funding; missing coverage aborts the replay."""
+    return _bitget_data().fetch_funding(symbol, start_ms, end_ms)
 
 
 def fetch_oi(symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
-    frames = []
-    today = pd.Timestamp.now(tz="UTC").floor("D")
-    for day in _day_range(start_ms, end_ms):
-        if day >= today:
-            raw = http_json(f"{BINANCE_DATA}/openInterestHist", {
-                "symbol": symbol, "period": "5m",
-                "startTime": max(int(start_ms), int(day.timestamp() * 1000)),
-                "endTime": min(int(end_ms), int((day + pd.Timedelta(days=1)).timestamp() * 1000) - 1),
-                "limit": 500,
-            })
-            if raw:
-                frames.append(_normalize_oi_frame(pd.DataFrame(raw), start_ms, end_ms))
-            continue
-        url = f"{BINANCE_VISION}/daily/metrics/{symbol}/{symbol}-metrics-{day.strftime('%Y-%m-%d')}.zip"
-        raw = _download_archive_csv(url)
-        if raw is None or raw.empty:
-            raise RuntimeError(f"missing_historical_oi_archive:{symbol}:{day.date()}")
-        frames.append(_normalize_oi_frame(raw, start_ms, end_ms))
-    if not frames:
-        return pd.DataFrame(columns=["timestamp", "sumOpenInterestValue"])
-    result = pd.concat(frames, ignore_index=True).drop_duplicates("timestamp").sort_values("timestamp").reset_index(drop=True)
-    if result.empty:
-        raise RuntimeError(f"no_oi_data:{symbol}")
-    return result
+    """Fetch Bitget historical OI; unavailable coverage remains explicit."""
+    return _bitget_data().fetch_oi(symbol, start_ms, end_ms)
+
 
 @dataclass
 class HistoricalStore:
@@ -415,6 +189,7 @@ class HistoricalStore:
     funding: dict
     oi: dict
     end: pd.Timestamp
+    oi_unavailable: dict = field(default_factory=dict)
 
 
 class ReplayExchange:
@@ -688,21 +463,53 @@ def historical_outcome(signal: dict, future_5m: pd.DataFrame, expiry_hours: int 
 def load_store(start: pd.Timestamp, end: pd.Timestamp) -> HistoricalStore:
     fetch_start = start - pd.Timedelta(hours=WARMUP_HOURS)
     start_ms = int(fetch_start.timestamp() * 1000)
-    end_ms = int((end + pd.Timedelta(hours=72)).timestamp() * 1000)
+    # Candle outcomes need a 72-hour forward window, but funding and OI
+    # are signal-time features only. Requesting them through the future
+    # outcome horizon guarantees a false coverage failure for OI.
+    market_end_ms = int(end.timestamp() * 1000)
+    outcome_end_ms = int((end + pd.Timedelta(hours=72)).timestamp() * 1000)
     candles = {}
     funding = {}
     oi = {}
+    oi_unavailable = {}
 
     for symbol in DATA_SYMBOLS:
-        base = symbol_to_binance(symbol)
         for key, interval in INTERVALS.items():
-            print(f"Downloading {base} {interval}...")
-            candles[(symbol, key)] = fetch_klines(base, interval, start_ms, end_ms)
+            print(f"Downloading Bitget {symbol} {interval}...")
+            candles[(symbol, key)] = fetch_klines(symbol, interval, start_ms, outcome_end_ms)
 
-        funding[symbol] = fetch_funding(base, start_ms, end_ms)
-        oi[symbol] = fetch_oi(base, start_ms, end_ms)
+        funding[symbol] = fetch_funding(symbol, start_ms, market_end_ms)
+        try:
+            oi[symbol] = fetch_oi(symbol, start_ms, market_end_ms)
+        except RuntimeError as exc:
+            reason = str(exc)
+            # Bitget's documented OI-history endpoint currently exposes no
+            # start/end or cursor parameters. Preserve genuine absence as
+            # unavailable supporting evidence; never substitute another
+            # exchange, forward-fill, or fabricate historical OI.
+            coverage_errors = (
+                "no_bitget_oi:",
+                "bitget_oi:",
+            )
+            if not reason.startswith(coverage_errors) or not (
+                "in_requested_range" in reason
+                or "starts_after_requested_range" in reason
+                or "coverage_gap" in reason
+            ):
+                raise
+            oi[symbol] = pd.DataFrame(
+                columns=["timestamp", "sumOpenInterestValue"]
+            )
+            oi_unavailable[symbol] = reason
+            print(f"BITGET_OI_UNAVAILABLE symbol={symbol} reason={reason}")
 
-    return HistoricalStore(candles=candles, funding=funding, oi=oi, end=end)
+    return HistoricalStore(
+        candles=candles,
+        funding=funding,
+        oi=oi,
+        end=end,
+        oi_unavailable=oi_unavailable,
+    )
 
 
 def summarize(rows: list[dict]) -> dict:
@@ -983,6 +790,17 @@ def run():
             "long_research_profile": LONG_RESEARCH_PROFILE,
             "long_rrce_mode": LONG_RRCE_MODE,
             "timeframes": list(INTERVALS),
+            "data_sources": {
+                "ohlcv": "Bitget V3",
+                "funding": "Bitget V3",
+                "open_interest": "Bitget V3",
+                "live_exchange": "Bitget USDT-FUTURES only",
+            },
+            "oi_coverage": {
+                "status": "PARTIAL_UNAVAILABLE" if store.oi_unavailable else "COMPLETE",
+                "unavailable_symbols": store.oi_unavailable,
+                "policy": "missing historical OI is UNAVAILABLE; no fallback or imputation",
+            },
             "lookahead_policy": "future candles begin strictly after replay timestamp",
             "same_candle_conflict_policy": "SL first, matching SignalTracker",
             "signal_cooldown_hours": float(scanner.CONFIG.get("signal_cooldown_hours", 4)),

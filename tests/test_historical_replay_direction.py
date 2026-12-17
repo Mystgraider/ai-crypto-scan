@@ -498,36 +498,6 @@ def test_merge_replay_chunks_cli_runs_from_clean_working_directory(tmp_path):
     ]
 
 
-def test_funding_loader_uses_monthly_binance_vision_schema(monkeypatch):
-    import pandas as pd
-    import tools.historical_replay as replay
-
-    requested = []
-    def archive(url):
-        requested.append(url)
-        month = url.split("fundingRate-")[-1].removesuffix(".zip")
-        if month == "2026-09":
-            return pd.DataFrame({
-                "calc_time": [int(pd.Timestamp("2026-09-15T00:00:00Z").timestamp() * 1000)],
-                "funding_interval_hours": [8],
-                "last_funding_rate": [0.0001],
-            })
-        return pd.DataFrame({
-            "calc_time": [int(pd.Timestamp("2026-10-01T00:00:00Z").timestamp() * 1000)],
-            "funding_interval_hours": [8],
-            "last_funding_rate": [-0.0002],
-        })
-
-    monkeypatch.setattr(replay, "_download_archive_csv", archive)
-    start = int(pd.Timestamp("2026-09-01T00:00:00Z").timestamp() * 1000)
-    end = int(pd.Timestamp("2026-10-02T00:00:00Z").timestamp() * 1000)
-    result = replay.fetch_funding("ETHUSDT", start, end)
-
-    assert len(requested) == 2
-    assert all("/monthly/fundingRate/ETHUSDT/" in url for url in requested)
-    assert list(result["fundingRate"]) == [0.0001, -0.0002]
-
-
 def test_long_pullback_reclaim_profile_is_supported_for_long_only(monkeypatch):
     import importlib
     import tools.historical_replay as replay
@@ -608,3 +578,67 @@ def test_merge_replay_chunks_supports_three_contiguous_30d_windows_and_funnel():
     assert len(combined["metadata"]["chunks"]) == 3
     assert combined["metadata"]["candidate_funnel_scans"] == 3
     assert len(combined["candidate_funnel"]) == 3
+
+
+def test_load_store_uses_forward_horizon_only_for_candles(monkeypatch):
+    import pandas as pd
+    import tools.historical_replay as replay
+
+    start = pd.Timestamp("2026-12-01T00:00:00Z")
+    end = pd.Timestamp("2026-12-08T00:00:00Z")
+    calls = {"candles": [], "funding": [], "oi": []}
+
+    monkeypatch.setattr(replay, "DATA_SYMBOLS", ["ETH/USDT:USDT"])
+    monkeypatch.setattr(replay, "INTERVALS", {"1h": "1h"})
+    monkeypatch.setattr(replay, "WARMUP_HOURS", 480)
+
+    def fake_klines(symbol, timeframe, start_ms, end_ms):
+        calls["candles"].append((start_ms, end_ms))
+        return pd.DataFrame()
+
+    def fake_funding(symbol, start_ms, end_ms):
+        calls["funding"].append((start_ms, end_ms))
+        return pd.DataFrame()
+
+    def fake_oi(symbol, start_ms, end_ms):
+        calls["oi"].append((start_ms, end_ms))
+        return pd.DataFrame()
+
+    monkeypatch.setattr(replay, "fetch_klines", fake_klines)
+    monkeypatch.setattr(replay, "fetch_funding", fake_funding)
+    monkeypatch.setattr(replay, "fetch_oi", fake_oi)
+
+    replay.load_store(start, end)
+
+    expected_start = int((start - pd.Timedelta(hours=480)).timestamp() * 1000)
+    expected_market_end = int(end.timestamp() * 1000)
+    expected_outcome_end = int((end + pd.Timedelta(hours=72)).timestamp() * 1000)
+    assert calls["candles"] == [(expected_start, expected_outcome_end)]
+    assert calls["funding"] == [(expected_start, expected_market_end)]
+    assert calls["oi"] == [(expected_start, expected_market_end)]
+
+
+
+def test_load_store_records_bitget_oi_coverage_as_unavailable_without_fallback(monkeypatch):
+    import pandas as pd
+    import tools.historical_replay as replay
+
+    start = pd.Timestamp("2026-12-01T00:00:00Z")
+    end = pd.Timestamp("2026-12-08T00:00:00Z")
+    monkeypatch.setattr(replay, "DATA_SYMBOLS", ["ETH/USDT:USDT"])
+    monkeypatch.setattr(replay, "INTERVALS", {"1h": "1h"})
+    monkeypatch.setattr(replay, "WARMUP_HOURS", 1)
+    monkeypatch.setattr(replay, "fetch_klines", lambda *args: pd.DataFrame())
+    monkeypatch.setattr(replay, "fetch_funding", lambda *args: pd.DataFrame())
+
+    def unavailable_oi(*args):
+        raise RuntimeError("no_bitget_oi:ETH/USDT:USDT_in_requested_range")
+
+    monkeypatch.setattr(replay, "fetch_oi", unavailable_oi)
+
+    store = replay.load_store(start, end)
+
+    assert store.oi["ETH/USDT:USDT"].empty
+    assert store.oi_unavailable == {
+        "ETH/USDT:USDT": "no_bitget_oi:ETH/USDT:USDT_in_requested_range"
+    }
