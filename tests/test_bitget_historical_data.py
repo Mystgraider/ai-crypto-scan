@@ -372,3 +372,52 @@ def test_live_market_loader_rejects_non_bitget_exchange_without_fallback(monkeyp
         module.MarketLoader()
 
     assert calls == []
+
+
+def test_bitget_funding_rest_pagination_continues_after_short_nonterminal_pages(monkeypatch):
+    from tools import bitget_historical_data as module
+
+    start = ms("2026-12-01T00:00:00Z")
+    hour = 3_600_000
+    pages = {
+        "1": [
+            {"fundingRateTimestamp": str(start + 24 * hour), "fundingRate": "0.0001"},
+            {"fundingRateTimestamp": str(start + 32 * hour), "fundingRate": "0.0002"},
+        ],
+        "2": [
+            {"fundingRateTimestamp": str(start + 8 * hour), "fundingRate": "0.0003"},
+            {"fundingRateTimestamp": str(start + 16 * hour), "fundingRate": "0.0004"},
+        ],
+        "3": [
+            {"fundingRateTimestamp": str(start - 8 * hour), "fundingRate": "0.0005"},
+            {"fundingRateTimestamp": str(start), "fundingRate": "0.0006"},
+        ],
+    }
+    calls = []
+
+    class Response:
+        def __init__(self, batch):
+            self.batch = batch
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"code": "00000", "data": {"resultList": self.batch}}
+
+    def fake_get(url, params, timeout):
+        calls.append(dict(params))
+        return Response(pages[params["cursor"]])
+
+    monkeypatch.setattr(module.requests, "get", fake_get)
+    provider = BitgetHistoricalData(exchange=FakeBitget(), sleep=lambda _: None)
+    provider._injected_exchange = False
+
+    result = provider.fetch_funding(
+        "ETH/USDT:USDT", start, start + 32 * hour
+    )
+
+    assert [call["cursor"] for call in calls] == ["1", "2", "3"]
+    assert len(result) == 5
+    assert result.iloc[0]["timestamp"] == pd.Timestamp(start, unit="ms", tz="UTC")
+    assert result.iloc[-1]["timestamp"] == pd.Timestamp(start + 32 * hour, unit="ms", tz="UTC")
