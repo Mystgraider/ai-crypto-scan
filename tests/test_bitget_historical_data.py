@@ -329,3 +329,46 @@ def test_bitget_rest_funding_uses_native_v3_page_cursor(monkeypatch):
     assert calls[1][1]["cursor"] == "2"
     assert result.iloc[0]["timestamp"] == pd.Timestamp(start, unit="ms", tz="UTC")
     assert result.iloc[-1]["timestamp"] == pd.Timestamp(start + 100 * 8 * 3_600_000, unit="ms", tz="UTC")
+
+
+def test_live_market_loader_constructs_only_bitget_usdt_swap(monkeypatch):
+    from config import CONFIG
+    from loaders import market_loader as module
+
+    captured = {}
+
+    class FakeExchange:
+        pass
+
+    def fake_bitget(options):
+        captured.update(options)
+        return FakeExchange()
+
+    monkeypatch.setitem(CONFIG, "exchange", "bitget")
+    monkeypatch.setattr(module.ccxt, "bitget", fake_bitget)
+
+    loader = module.MarketLoader()
+
+    assert isinstance(loader.get_exchange(), FakeExchange)
+    assert captured == {
+        "enableRateLimit": True,
+        "options": {
+            "defaultType": "swap",
+            "fetchCurrencies": False,
+        },
+    }
+
+
+def test_live_market_loader_rejects_non_bitget_exchange_without_fallback(monkeypatch):
+    import pytest
+    from config import CONFIG
+    from loaders import market_loader as module
+
+    calls = []
+    monkeypatch.setitem(CONFIG, "exchange", "binance")
+    monkeypatch.setattr(module.ccxt, "bitget", lambda options: calls.append(options))
+
+    with pytest.raises(ValueError, match="Only Bitget is supported"):
+        module.MarketLoader()
+
+    assert calls == []
