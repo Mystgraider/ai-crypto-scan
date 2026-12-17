@@ -16,39 +16,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Their offset-60 result BEFORE tuning (8644654)
+      - name: LONG geometry chunks G1 and G2 (run 49908181818)
         uses: actions/download-artifact@v4
         with:
-          name: historical-backtest-result
-          run-id: 44215688781
+          pattern: long-geom-*
+          run-id: 49908181818
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: replay-artifacts/other-ai/run-44215688781
-      - name: Their offset-60 result AFTER tuning (86ec9f7)
-        uses: actions/download-artifact@v4
-        with:
-          name: historical-backtest-result
-          run-id: 44237118919
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: replay-artifacts/other-ai/run-44237118919
-      - name: Their 30-day LONG holdout chunks (failed validation run)
-        uses: actions/download-artifact@v4
-        with:
-          pattern: historical-backtest-chunk-*
-          run-id: 44334294830
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: replay-artifacts/other-ai/run-44334294830
-      - name: My LONG research replay chunks (44008215684)
-        uses: actions/download-artifact@v4
-        with:
-          pattern: long-research-chunk-*
-          run-id: 44008215684
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: replay-artifacts/long-research/run-44008215684
+          path: replay-artifacts/long-geometry/run-49908181818
       - name: Record checksums and commit to this branch
         run: |
-          find replay-artifacts/other-ai replay-artifacts/long-research -type f | sort | xargs sha256sum | tee replay-artifacts/SHA256-long.txt
+          find replay-artifacts/long-geometry -type f | sort | xargs sha256sum | tee replay-artifacts/SHA256-geometry.txt
           git config user.name "claude-audit"
           git config user.email "claude-audit@users.noreply.github.com"
           git add replay-artifacts
-          git commit -m "Add other-AI LONG artifacts and my LONG replay chunks [skip ci]"
+          git commit -m "Add LONG geometry artifacts G1/G2 (run 49908181818) [skip ci]"
           git push origin HEAD:research/fetch-offset-artifacts
