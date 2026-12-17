@@ -619,9 +619,8 @@ def test_load_store_uses_forward_horizon_only_for_candles(monkeypatch):
 
 
 
-def test_load_store_fails_closed_when_bitget_oi_history_is_unavailable(monkeypatch):
+def test_load_store_records_bitget_oi_coverage_as_unavailable_without_fallback(monkeypatch):
     import pandas as pd
-    import pytest
     import tools.historical_replay as replay
 
     start = pd.Timestamp("2026-12-01T00:00:00Z")
@@ -633,9 +632,13 @@ def test_load_store_fails_closed_when_bitget_oi_history_is_unavailable(monkeypat
     monkeypatch.setattr(replay, "fetch_funding", lambda *args: pd.DataFrame())
 
     def unavailable_oi(*args):
-        raise RuntimeError("no_bitget_oi_in_requested_range")
+        raise RuntimeError("no_bitget_oi:ETH/USDT:USDT_in_requested_range")
 
     monkeypatch.setattr(replay, "fetch_oi", unavailable_oi)
 
-    with pytest.raises(RuntimeError, match="no_bitget_oi_in_requested_range"):
-        replay.load_store(start, end)
+    store = replay.load_store(start, end)
+
+    assert store.oi["ETH/USDT:USDT"].empty
+    assert store.oi_unavailable == {
+        "ETH/USDT:USDT": "no_bitget_oi:ETH/USDT:USDT_in_requested_range"
+    }
