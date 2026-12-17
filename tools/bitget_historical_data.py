@@ -211,7 +211,7 @@ class BitgetHistoricalData:
                 if previous_oldest is not None and oldest >= previous_oldest:
                     raise RuntimeError(f"bitget_funding_pagination_stalled:page={page}")
                 previous_oldest = oldest
-                if oldest <= int(start_ms) or len(batch) < self.FUNDING_LIMIT:
+                if oldest <= int(start_ms):
                     break
                 self.sleep(0.06)
         frame = pd.DataFrame(parsed)
