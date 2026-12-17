@@ -29,7 +29,7 @@ import math
 import os
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -179,7 +179,7 @@ def fetch_funding(symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
 
 
 def fetch_oi(symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
-    """Fetch Bitget historical OI; missing coverage aborts the replay."""
+    """Fetch Bitget historical OI; unavailable coverage remains explicit."""
     return _bitget_data().fetch_oi(symbol, start_ms, end_ms)
 
 
@@ -189,6 +189,7 @@ class HistoricalStore:
     funding: dict
     oi: dict
     end: pd.Timestamp
+    oi_unavailable: dict = field(default_factory=dict)
 
 
 class ReplayExchange:
@@ -470,6 +471,7 @@ def load_store(start: pd.Timestamp, end: pd.Timestamp) -> HistoricalStore:
     candles = {}
     funding = {}
     oi = {}
+    oi_unavailable = {}
 
     for symbol in DATA_SYMBOLS:
         for key, interval in INTERVALS.items():
@@ -477,12 +479,37 @@ def load_store(start: pd.Timestamp, end: pd.Timestamp) -> HistoricalStore:
             candles[(symbol, key)] = fetch_klines(symbol, interval, start_ms, outcome_end_ms)
 
         funding[symbol] = fetch_funding(symbol, start_ms, market_end_ms)
-        # OI is enabled in the production scanner configuration. Do not
-        # silently continue with empty OI: that would make a Bitget replay
-        # appear successful while omitting an enabled signal input.
-        oi[symbol] = fetch_oi(symbol, start_ms, market_end_ms)
+        try:
+            oi[symbol] = fetch_oi(symbol, start_ms, market_end_ms)
+        except RuntimeError as exc:
+            reason = str(exc)
+            # Bitget's documented OI-history endpoint currently exposes no
+            # start/end or cursor parameters. Preserve genuine absence as
+            # unavailable supporting evidence; never substitute another
+            # exchange, forward-fill, or fabricate historical OI.
+            coverage_errors = (
+                "no_bitget_oi:",
+                "bitget_oi:",
+            )
+            if not reason.startswith(coverage_errors) or not (
+                "in_requested_range" in reason
+                or "starts_after_requested_range" in reason
+                or "coverage_gap" in reason
+            ):
+                raise
+            oi[symbol] = pd.DataFrame(
+                columns=["timestamp", "sumOpenInterestValue"]
+            )
+            oi_unavailable[symbol] = reason
+            print(f"BITGET_OI_UNAVAILABLE symbol={symbol} reason={reason}")
 
-    return HistoricalStore(candles=candles, funding=funding, oi=oi, end=end)
+    return HistoricalStore(
+        candles=candles,
+        funding=funding,
+        oi=oi,
+        end=end,
+        oi_unavailable=oi_unavailable,
+    )
 
 
 def summarize(rows: list[dict]) -> dict:
@@ -763,6 +790,17 @@ def run():
             "long_research_profile": LONG_RESEARCH_PROFILE,
             "long_rrce_mode": LONG_RRCE_MODE,
             "timeframes": list(INTERVALS),
+            "data_sources": {
+                "ohlcv": "Bitget V3",
+                "funding": "Bitget V3",
+                "open_interest": "Bitget V3",
+                "live_exchange": "Bitget USDT-FUTURES only",
+            },
+            "oi_coverage": {
+                "status": "PARTIAL_UNAVAILABLE" if store.oi_unavailable else "COMPLETE",
+                "unavailable_symbols": store.oi_unavailable,
+                "policy": "missing historical OI is UNAVAILABLE; no fallback or imputation",
+            },
             "lookahead_policy": "future candles begin strictly after replay timestamp",
             "same_candle_conflict_policy": "SL first, matching SignalTracker",
             "signal_cooldown_hours": float(scanner.CONFIG.get("signal_cooldown_hours", 4)),
