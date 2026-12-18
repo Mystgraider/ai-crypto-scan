@@ -2,13 +2,13 @@
   "ALGO/USDT:USDT|SHORT": {
     "direction": "SHORT",
     "first_seen": "2026-12-17T19:49:23.981434+00:00",
-    "last_seen": "2026-12-17T23:09:15.656498+00:00",
-    "observations": 2,
+    "last_seen": "2026-12-18T02:11:38.496048+00:00",
+    "observations": 3,
     "pool_level": 0.10189,
     "range_high": 0.10517,
     "range_low": 0.08919,
     "regime": "RANGE",
-    "sweep_extreme": 0.10212,
+    "sweep_extreme": 0.10253,
     "symbol": "ALGO/USDT:USDT"
   },
   "AR/USDT:USDT|SHORT": {
@@ -38,8 +38,8 @@
   "CELO/USDT:USDT|SHORT": {
     "direction": "SHORT",
     "first_seen": "2026-12-17T23:10:25.069379+00:00",
-    "last_seen": "2026-12-17T23:10:25.069379+00:00",
-    "observations": 1,
+    "last_seen": "2026-12-18T02:12:24.211277+00:00",
+    "observations": 2,
     "pool_level": 0.04855,
     "range_high": 0.05032,
     "range_low": 0.04466,
@@ -47,16 +47,28 @@
     "sweep_extreme": 0.04865,
     "symbol": "CELO/USDT:USDT"
   },
+  "CKB/USDT:USDT|SHORT": {
+    "direction": "SHORT",
+    "first_seen": "2026-12-18T02:12:47.924684+00:00",
+    "last_seen": "2026-12-18T02:12:47.924684+00:00",
+    "observations": 1,
+    "pool_level": 0.001357,
+    "range_high": 0.001587,
+    "range_low": 0.001142,
+    "regime": "RANGE",
+    "sweep_extreme": 0.001365,
+    "symbol": "CKB/USDT:USDT"
+  },
   "DYDX/USDT:USDT|SHORT": {
     "direction": "SHORT",
     "first_seen": "2026-12-17T19:49:10.960261+00:00",
-    "last_seen": "2026-12-17T23:08:54.299258+00:00",
-    "observations": 2,
+    "last_seen": "2026-12-18T02:11:31.061113+00:00",
+    "observations": 3,
     "pool_level": 0.0545,
     "range_high": 0.0571,
     "range_low": 0.051,
     "regime": "RANGE",
-    "sweep_extreme": 0.0549,
+    "sweep_extreme": 0.0551,
     "symbol": "DYDX/USDT:USDT"
   },
   "ENJ/USDT:USDT|SHORT": {
@@ -70,18 +82,6 @@
     "regime": "RANGE",
     "sweep_extreme": 0.01621,
     "symbol": "ENJ/USDT:USDT"
-  },
-  "ETC/USDT:USDT|SHORT": {
-    "direction": "SHORT",
-    "first_seen": "2026-12-17T19:48:46.112213+00:00",
-    "last_seen": "2026-12-17T19:48:46.112213+00:00",
-    "observations": 1,
-    "pool_level": 4.647,
-    "range_high": 5.241,
-    "range_low": 4.432,
-    "regime": "BULL",
-    "sweep_extreme": 4.668,
-    "symbol": "ETC/USDT:USDT"
   },
   "ETH/USDT:USDT|SHORT": {
     "direction": "SHORT",
@@ -110,26 +110,38 @@
   "HOT/USDT:USDT|SHORT": {
     "direction": "SHORT",
     "first_seen": "2026-12-17T19:50:51.457571+00:00",
-    "last_seen": "2026-12-17T23:11:04.857894+00:00",
-    "observations": 2,
+    "last_seen": "2026-12-18T02:12:54.470315+00:00",
+    "observations": 3,
     "pool_level": 0.0002897,
     "range_high": 0.0002939,
     "range_low": 0.0002701,
     "regime": "RANGE",
-    "sweep_extreme": 0.0002921,
+    "sweep_extreme": 0.0002923,
     "symbol": "HOT/USDT:USDT"
   },
   "INJ/USDT:USDT|SHORT": {
     "direction": "SHORT",
     "first_seen": "2026-12-17T23:10:47.815333+00:00",
-    "last_seen": "2026-12-17T23:10:47.815333+00:00",
-    "observations": 1,
-    "pool_level": 4.905,
-    "range_high": 5.33,
+    "last_seen": "2026-12-18T02:12:41.038532+00:00",
+    "observations": 2,
+    "pool_level": 4.829,
+    "range_high": 4.969,
     "range_low": 4.551,
     "regime": "RANGE",
-    "sweep_extreme": 4.953,
+    "sweep_extreme": 4.832,
     "symbol": "INJ/USDT:USDT"
+  },
+  "IOST/USDT:USDT|SHORT": {
+    "direction": "SHORT",
+    "first_seen": "2026-12-18T02:11:42.995379+00:00",
+    "last_seen": "2026-12-18T02:11:42.995379+00:00",
+    "observations": 1,
+    "pool_level": 0.0005246,
+    "range_high": 0.0005237,
+    "range_low": 0.0004788,
+    "regime": "RANGE",
+    "sweep_extreme": 0.0005281,
+    "symbol": "IOST/USDT:USDT"
   },
   "JOE/USDT:USDT|SHORT": {
     "direction": "SHORT",
@@ -155,18 +167,6 @@
     "sweep_extreme": 1.367,
     "symbol": "NEO/USDT:USDT"
   },
-  "RUNE/USDT:USDT|SHORT": {
-    "direction": "SHORT",
-    "first_seen": "2026-12-17T19:49:35.627857+00:00",
-    "last_seen": "2026-12-17T19:49:35.627857+00:00",
-    "observations": 1,
-    "pool_level": 0.4465,
-    "range_high": 0.4696,
-    "range_low": 0.4,
-    "regime": "BULL",
-    "sweep_extreme": 0.4467,
-    "symbol": "RUNE/USDT:USDT"
-  },
   "SOL/USDT:USDT|SHORT": {
     "direction": "SHORT",
     "first_seen": "2026-12-17T19:48:49.757515+00:00",
@@ -179,28 +179,16 @@
     "sweep_extreme": 58.5,
     "symbol": "SOL/USDT:USDT"
   },
-  "TRB/USDT:USDT|SHORT": {
-    "direction": "SHORT",
-    "first_seen": "2026-12-17T19:49:59.107347+00:00",
-    "last_seen": "2026-12-17T19:49:59.107347+00:00",
-    "observations": 1,
-    "pool_level": 11.86,
-    "range_high": 12.387,
-    "range_low": 11.818,
-    "regime": "BULL",
-    "sweep_extreme": 11.89,
-    "symbol": "TRB/USDT:USDT"
-  },
   "UNI/USDT:USDT|SHORT": {
     "direction": "SHORT",
     "first_seen": "2026-12-17T23:08:28.130696+00:00",
-    "last_seen": "2026-12-17T23:08:28.130696+00:00",
-    "observations": 1,
+    "last_seen": "2026-12-18T02:11:15.962780+00:00",
+    "observations": 2,
     "pool_level": 4.06,
     "range_high": 4.085,
     "range_low": 3.645,
     "regime": "RANGE",
-    "sweep_extreme": 4.081,
+    "sweep_extreme": 4.063,
     "symbol": "UNI/USDT:USDT"
   },
   "XLM/USDT:USDT|SHORT": {
@@ -218,13 +206,13 @@
   "XMR/USDT:USDT|SHORT": {
     "direction": "SHORT",
     "first_seen": "2026-12-17T19:49:40.248184+00:00",
-    "last_seen": "2026-12-17T23:09:36.770226+00:00",
-    "observations": 2,
+    "last_seen": "2026-12-18T02:11:51.616521+00:00",
+    "observations": 3,
     "pool_level": 361.84,
     "range_high": 365.05,
     "range_low": 317.97,
     "regime": "RANGE",
-    "sweep_extreme": 368.73,
+    "sweep_extreme": 363.46,
     "symbol": "XMR/USDT:USDT"
   }
 }
