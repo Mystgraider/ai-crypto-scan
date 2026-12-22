@@ -1,1 +1,14 @@
-{}
+{
+  "XMR/USDT:USDT|SHORT": {
+    "direction": "SHORT",
+    "first_seen": "2026-12-22T17:15:30.762655+00:00",
+    "last_seen": "2026-12-22T17:15:30.762655+00:00",
+    "observations": 1,
+    "pool_level": 372.85,
+    "range_high": 392.95,
+    "range_low": 341.02,
+    "regime": "RANGE",
+    "sweep_extreme": 374.53,
+    "symbol": "XMR/USDT:USDT"
+  }
+}
