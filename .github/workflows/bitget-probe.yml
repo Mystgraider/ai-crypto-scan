@@ -1,0 +1,35 @@
+name: Bitget data probe (read-only research diagnostic)
+
+# Measures real Bitget history depth, gaps and funding coverage. No trading, no keys, no Telegram.
+# Results are written ONLY to branch probe/bitget-data. Trigger: push that changes bitget_probe/request.json.
+on:
+  push:
+    branches: [research/bitget-probe]
+    paths: [bitget_probe/request.json]
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - run: pip install -r requirements.txt
+      - name: Run probe
+        run: python tools/bitget_probe.py 2>&1 | tee probe.log
+      - name: Publish result to probe/bitget-data only
+        run: |
+          REPO_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          rm -rf /tmp/pd && git init -q /tmp/pd && cd /tmp/pd && git checkout -q -b probe/bitget-data
+          cp "$GITHUB_WORKSPACE/bitget_probe.json" "$GITHUB_WORKSPACE/probe.log" . 
+          git config user.name probe-bot && git config user.email probe-bot@users.noreply.github.com
+          git add -A && git commit -q -m "bitget probe $(date -u +%FT%TZ)"
+          git push -f "$REPO_URL" HEAD:refs/heads/probe/bitget-data
