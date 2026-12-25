@@ -1,0 +1,78 @@
+{
+ "metadata": {
+  "generated_at": "2026-12-25T01:24:14.457400+00:00",
+  "start": "2026-09-20T23:00:00+00:00",
+  "end": "2026-11-19T23:00:00+00:00",
+  "days": 60,
+  "end_offset_days": 35,
+  "chunk_start_exclusive": true,
+  "cooldown_preroll_hours": 4.0,
+  "symbols": [
+   "ETH/USDT:USDT",
+   "SOL/USDT:USDT",
+   "BNB/USDT:USDT",
+   "XRP/USDT:USDT",
+   "LTC/USDT:USDT",
+   "LINK/USDT:USDT",
+   "AVAX/USDT:USDT",
+   "SUI/USDT:USDT"
+  ],
+  "replay_direction": "LONG",
+  "long_research_profile": "strict_confirmation",
+  "long_rrce_mode": "on",
+  "timeframes": [
+   "1h",
+   "4h",
+   "15m",
+   "5m"
+  ],
+  "data_sources": {
+   "ohlcv": "Bitget V3",
+   "funding": "Bitget V3",
+   "open_interest": "Bitget V3",
+   "live_exchange": "Bitget USDT-FUTURES only"
+  },
+  "funding_coverage": {
+   "policy": "partial",
+   "status": "PARTIAL_UNAVAILABLE",
+   "unavailable_symbols": {},
+   "partial_first_record": {
+    "ETH/USDT:USDT": "2026-09-26T08:00:00+00:00",
+    "SOL/USDT:USDT": "2026-09-26T08:00:00+00:00",
+    "BNB/USDT:USDT": "2026-09-26T08:00:00+00:00",
+    "XRP/USDT:USDT": "2026-09-26T08:00:00+00:00",
+    "LTC/USDT:USDT": "2026-09-26T08:00:00+00:00",
+    "LINK/USDT:USDT": "2026-09-26T08:00:00+00:00",
+    "AVAX/USDT:USDT": "2026-09-26T08:00:00+00:00",
+    "SUI/USDT:USDT": "2026-09-26T08:00:00+00:00",
+    "BTC/USDT:USDT": "2026-09-26T08:00:00+00:00"
+   },
+   "note": "Bitget funding history is limited (~90 days); missing funding is UNAVAILABLE, never imputed"
+  },
+  "oi_coverage": {
+   "status": "PARTIAL_UNAVAILABLE",
+   "unavailable_symbols": {
+    "ETH/USDT:USDT": "no_bitget_oi:ETH/USDT:USDT_in_requested_range:requested_start=2026-08-31T23:00:00+00:00:requested_end=2026-11-19T23:00:00+00:00:raw_rows=30:raw_min=2026-12-23T19:00:00+00:00:raw_max=2026-12-25T00:00:00+00:00",
+    "SOL/USDT:USDT": "no_bitget_oi:SOL/USDT:USDT_in_requested_range:requested_start=2026-08-31T23:00:00+00:00:requested_end=2026-11-19T23:00:00+00:00:raw_rows=30:raw_min=2026-12-23T19:00:00+00:00:raw_max=2026-12-25T00:00:00+00:00",
+    "BNB/USDT:USDT": "no_bitget_oi:BNB/USDT:USDT_in_requested_range:requested_start=2026-08-31T23:00:00+00:00:requested_end=2026-11-19T23:00:00+00:00:raw_rows=30:raw_min=2026-12-23T19:00:00+00:00:raw_max=2026-12-25T00:00:00+00:00",
+    "XRP/USDT:USDT": "no_bitget_oi:XRP/USDT:USDT_in_requested_range:requested_start=2026-08-31T23:00:00+00:00:requested_end=2026-11-19T23:00:00+00:00:raw_rows=30:raw_min=2026-12-23T19:00:00+00:00:raw_max=2026-12-25T00:00:00+00:00",
+    "LTC/USDT:USDT": "no_bitget_oi:LTC/USDT:USDT_in_requested_range:requested_start=2026-08-31T23:00:00+00:00:requested_end=2026-11-19T23:00:00+00:00:raw_rows=30:raw_min=2026-12-23T19:00:00+00:00:raw_max=2026-12-25T00:00:00+00:00",
+    "LINK/USDT:USDT": "no_bitget_oi:LINK/USDT:USDT_in_requested_range:requested_start=2026-08-31T23:00:00+00:00:requested_end=2026-11-19T23:00:00+00:00:raw_rows=30:raw_min=2026-12-23T19:00:00+00:00:raw_max=2026-12-25T00:00:00+00:00",
+    "AVAX/USDT:USDT": "no_bitget_oi:AVAX/USDT:USDT_in_requested_range:requested_start=2026-08-31T23:00:00+00:00:requested_end=2026-11-19T23:00:00+00:00:raw_rows=30:raw_min=2026-12-23T19:00:00+00:00:raw_max=2026-12-25T00:00:00+00:00",
+    "SUI/USDT:USDT": "no_bitget_oi:SUI/USDT:USDT_in_requested_range:requested_start=2026-08-31T23:00:00+00:00:requested_end=2026-11-19T23:00:00+00:00:raw_rows=30:raw_min=2026-12-23T19:00:00+00:00:raw_max=2026-12-25T00:00:00+00:00",
+    "BTC/USDT:USDT": "no_bitget_oi:BTC/USDT:USDT_in_requested_range:requested_start=2026-08-31T23:00:00+00:00:requested_end=2026-11-19T23:00:00+00:00:raw_rows=30:raw_min=2026-12-23T19:00:00+00:00:raw_max=2026-12-25T00:00:00+00:00"
+   },
+   "policy": "missing historical OI is UNAVAILABLE; no fallback or imputation"
+  },
+  "lookahead_policy": "future candles begin strictly after replay timestamp",
+  "same_candle_conflict_policy": "SL first, matching SignalTracker",
+  "signal_cooldown_hours": 4.0,
+  "cooldown_simulation": "production symbol-level cooldown replayed in memory",
+  "signal_telemetry_source": "scanner alert payload captured before save_signal; no production scanner changes",
+  "production_code_modified": false,
+  "harness_mode": "scanner_v5.main historical injection",
+  "candidate_funnel_enabled": false,
+  "candidate_funnel_scans": 0
+ },
+ "rows": 52
+}

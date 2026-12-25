@@ -1,0 +1,120 @@
+[7/8] Analytics...
+      0 total | 0 open | WR:50.0% | PF:1.0
+
+[8/8] Done ✅
+=======================================================
+{
+  "signals": 52,
+  "resolved": 50,
+  "tp3": 5,
+  "initial_sl": 39,
+  "breakeven_exit": 6,
+  "tp1_touched": 11,
+  "tp2_touched": 7,
+  "tp3_vs_initial_sl_pct": 11.36,
+  "daily_signal_counts": {
+    "2026-09-21": 7,
+    "2026-09-22": 2,
+    "2026-09-23": 3,
+    "2026-09-24": 1,
+    "2026-09-25": 5,
+    "2026-09-26": 2,
+    "2026-09-27": 2,
+    "2026-09-28": 1,
+    "2026-09-29": 1,
+    "2026-10-02": 4,
+    "2026-10-04": 2,
+    "2026-10-05": 3,
+    "2026-10-06": 1,
+    "2026-10-10": 1,
+    "2026-10-11": 1,
+    "2026-10-16": 1,
+    "2026-10-21": 2,
+    "2026-10-28": 4,
+    "2026-10-29": 1,
+    "2026-10-31": 1,
+    "2026-11-01": 1,
+    "2026-11-05": 2,
+    "2026-11-09": 1,
+    "2026-11-10": 1,
+    "2026-11-11": 1,
+    "2026-11-18": 1
+  },
+  "calendar_days": 60,
+  "active_days": 26,
+  "average_signals_per_calendar_day": 0.87,
+  "max_signals_per_day": 7,
+  "days_with_1_to_3_signals": 22,
+  "days_with_zero_signals": 34,
+  "by_mtf": {
+    "mtf_4h": {
+      "BULLISH": {
+        "signals": 32,
+        "tp3": 5,
+        "initial_sl": 19,
+        "breakeven_exit": 6
+      },
+      "NEUTRAL": {
+        "signals": 20,
+        "tp3": 0,
+        "initial_sl": 20,
+        "breakeven_exit": 0
+      }
+    },
+    "mtf_15m": {
+      "BULLISH": {
+        "signals": 17,
+        "tp3": 2,
+        "initial_sl": 11,
+        "breakeven_exit": 3
+      },
+      "NEUTRAL": {
+        "signals": 35,
+        "tp3": 3,
+        "initial_sl": 28,
+        "breakeven_exit": 3
+      }
+    },
+    "mtf_status": {
+      "CONFIRMED_STRONG": {
+        "signals": 6,
+        "tp3": 2,
+        "initial_sl": 4,
+        "breakeven_exit": 0
+      },
+      "CONFIRMED": {
+        "signals": 9,
+        "tp3": 2,
+        "initial_sl": 5,
+        "breakeven_exit": 1
+      },
+      "ALLOWED": {
+        "signals": 37,
+        "tp3": 1,
+        "initial_sl": 30,
+        "breakeven_exit": 5
+      }
+    }
+  },
+  "by_rrce_status": {
+    "NONQUALIFYING": {
+      "signals": 51,
+      "tp3": 5,
+      "initial_sl": 38,
+      "breakeven_exit": 6,
+      "tp1_touched": 11,
+      "tp2_touched": 7,
+      "resolved": 49
+    },
+    "QUALIFIED": {
+      "signals": 1,
+      "tp3": 0,
+      "initial_sl": 1,
+      "breakeven_exit": 0,
+      "tp1_touched": 0,
+      "tp2_touched": 0,
+      "resolved": 1
+    }
+  }
+}
+RESULT_FILE=/home/runner/work/ai-crypto-scan/ai-crypto-scan/backtest_results.json
