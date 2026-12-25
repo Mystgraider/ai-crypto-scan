@@ -1,0 +1,55 @@
+name: Bitget funding fix verification (research, read-only market data)
+
+# Reproduces the failing job (60-day LONG strict-confirmation replay, end offset 35d) on real Bitget data
+# with the funding policy fix. No trading, no keys, no Telegram. Trigger: push changing bitget_probe/verify_request.json.
+on:
+  push:
+    branches: [research/bitget-funding-fix]
+    paths: [bitget_probe/verify_request.json]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - run: pip install -r requirements.txt
+      - name: Funding policy and Bitget provider tests
+        run: python -m pytest -q tests/test_bitget_funding_policy.py tests/test_bitget_historical_data.py tests/test_historical_replay_direction.py
+      - name: Run the previously failing 60-day LONG replay (funding policy = partial)
+        env:
+          REPLAY_DIRECTION: "LONG"
+          LONG_RESEARCH_PROFILE: "strict_confirmation"
+          BACKTEST_DAYS: "60"
+          BACKTEST_END_OFFSET_DAYS: "35"
+          BACKTEST_FUNDING_POLICY: "partial"
+          BOT_TOKEN: ""
+          CHAT_ID: ""
+        run: python tools/historical_replay.py 2>&1 | tee replay.log
+      - name: Show coverage metadata
+        if: always()
+        run: |
+          python - <<'P'
+          import json, os
+          if not os.path.exists("backtest_results.json"): print("no result file"); raise SystemExit(1)
+          d=json.load(open("backtest_results.json")); m=d["metadata"]
+          print("window:",m.get("start"),"->",m.get("end"),"| rows:",len(d["results"]))
+          print("funding_coverage:",json.dumps(m.get("funding_coverage"),indent=1)[:1500])
+          print("oi_coverage status:",(m.get("oi_coverage") or {}).get("status"))
+          print("directions:",{x:sum(r['direction']==x for r in d['results']) for x in ('LONG','SHORT')})
+          P
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bitget-funding-fix-verify
+          path: |
+            backtest_results.json
+            replay.log
+          retention-days: 14
