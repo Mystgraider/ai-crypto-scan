@@ -8,7 +8,7 @@ on:
     paths: [bitget_probe/verify_request.json]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
@@ -32,7 +32,10 @@ jobs:
           BACKTEST_FUNDING_POLICY: "partial"
           BOT_TOKEN: ""
           CHAT_ID: ""
-        run: python tools/historical_replay.py 2>&1 | tee replay.log
+        shell: bash
+        run: |
+          set -o pipefail
+          python tools/historical_replay.py 2>&1 | tee replay.log
       - name: Show coverage metadata
         if: always()
         run: |
@@ -45,6 +48,22 @@ jobs:
           print("oi_coverage status:",(m.get("oi_coverage") or {}).get("status"))
           print("directions:",{x:sum(r['direction']==x for r in d['results']) for x in ('LONG','SHORT')})
           P
+      - name: Publish log and metadata to probe/verify-data only
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REPO_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          rm -rf /tmp/vd && git init -q /tmp/vd && cd /tmp/vd && git checkout -q -b probe/verify-data
+          tail -n 120 "$GITHUB_WORKSPACE/replay.log" > replay_tail.log 2>/dev/null || echo "no log" > replay_tail.log
+          python - <<'P'
+          import json, os
+          src=os.environ["GITHUB_WORKSPACE"]+"/backtest_results.json"
+          if os.path.exists(src):
+              d=json.load(open(src)); json.dump({"metadata":d["metadata"],"rows":len(d["results"])},open("metadata.json","w"),indent=1,default=str)
+          P
+          git config user.name probe-bot && git config user.email probe-bot@users.noreply.github.com
+          git add -A && git commit -q -m "verify $(date -u +%FT%TZ)" && git push -f "$REPO_URL" HEAD:refs/heads/probe/verify-data
       - uses: actions/upload-artifact@v4
         if: always()
         with:
