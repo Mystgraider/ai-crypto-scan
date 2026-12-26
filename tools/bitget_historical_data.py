@@ -37,7 +37,7 @@ class BitgetHistoricalData:
         return pd.to_datetime(int(ms), unit="ms", utc=True)
 
     @staticmethod
-    def _require_range(frame, start_ms, end_ms, label, interval=None, start_tolerance=None):
+    def _require_range(frame, start_ms, end_ms, label, interval=None, start_tolerance=None, allow_late_start=False):
         if frame.empty:
             raise RuntimeError(f"empty_bitget_{label}")
         frame = frame.sort_values("timestamp").drop_duplicates("timestamp").reset_index(drop=True)
@@ -59,7 +59,7 @@ class BitgetHistoricalData:
             if len(missing):
                 raise RuntimeError(f"bitget_{label}_coverage_gap:{missing[0].isoformat()}")
         tolerance = start_tolerance if start_tolerance is not None else (pd.Timedelta(interval) if interval else pd.Timedelta(0))
-        if frame.timestamp.iloc[0] > lower + tolerance:
+        if frame.timestamp.iloc[0] > lower + tolerance and not allow_late_start:
             raise RuntimeError(f"bitget_{label}_starts_after_requested_range")
         return frame
 
@@ -144,7 +144,7 @@ class BitgetHistoricalData:
             raise RuntimeError("invalid_bitget_ohlcv_range")
         return self._require_range(frame, start_ms, end_ms, f"ohlcv:{symbol}:{timeframe}", timeframe)
 
-    def fetch_funding(self, symbol: str, start_ms: int, end_ms: int):
+    def fetch_funding(self, symbol: str, start_ms: int, end_ms: int, allow_partial_start: bool = False):
         symbol = self._symbol(symbol)
         if end_ms <= start_ms:
             raise ValueError("invalid_bitget_funding_range")
@@ -218,6 +218,7 @@ class BitgetHistoricalData:
         frame = self._require_range(
             frame, start_ms, end_ms, f"funding:{symbol}",
             start_tolerance=pd.Timedelta(hours=8),
+            allow_late_start=allow_partial_start,
         )
         if frame.timestamp.duplicated().any():
             raise RuntimeError("duplicate_bitget_funding_timestamps")

@@ -173,9 +173,50 @@ def fetch_klines(symbol: str, interval: str, start_ms: int, end_ms: int) -> pd.D
     return _bitget_data().fetch_klines(symbol, interval, start_ms, end_ms)
 
 
-def fetch_funding(symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
-    """Fetch Bitget historical funding; missing coverage aborts the replay."""
-    return _bitget_data().fetch_funding(symbol, start_ms, end_ms)
+FUNDING_POLICIES = ("partial", "strict")
+
+
+def funding_policy() -> str:
+    """partial (default): Bitget serves only ~90 days of funding history, so funding that is
+    unavailable is recorded as UNAVAILABLE (never imputed, never another exchange).
+    strict: any funding coverage shortfall aborts the replay (previous behavior)."""
+    value = os.getenv("BACKTEST_FUNDING_POLICY", "partial").strip().lower()
+    if value not in FUNDING_POLICIES:
+        raise ValueError(f"BACKTEST_FUNDING_POLICY must be one of {FUNDING_POLICIES}, got {value!r}")
+    return value
+
+
+def is_funding_coverage_error(reason: str) -> bool:
+    return reason.startswith(("no_bitget_funding:", "bitget_funding:", "empty_bitget_funding:")) and (
+        "in_requested_range" in reason or "starts_after_requested_range" in reason
+        or "coverage_gap" in reason or reason.startswith("empty_bitget_funding:")
+    )
+
+
+def load_funding(symbol: str, start_ms: int, end_ms: int, policy: str | None = None, fetcher=None):
+    """Return (frame, unavailable_reason|None, partial_first_ts|None). Never fabricates data."""
+    policy = policy or funding_policy()
+    fetcher = fetcher or fetch_funding
+    if policy == "strict":
+        return fetcher(symbol, start_ms, end_ms), None, None
+    try:
+        frame = fetcher(symbol, start_ms, end_ms, allow_partial_start=True)
+    except RuntimeError as exc:
+        reason = str(exc)
+        if not is_funding_coverage_error(reason):
+            raise
+        return pd.DataFrame(columns=["timestamp", "fundingRate"]), reason, None
+    if frame is None or frame.empty:
+        return pd.DataFrame(columns=["timestamp", "fundingRate"]), f"empty_bitget_funding:{symbol}", None
+    lower = pd.Timestamp(start_ms, unit="ms", tz="UTC")
+    first = frame["timestamp"].min()
+    partial = first.isoformat() if first > lower + pd.Timedelta(hours=8) else None
+    return frame, None, partial
+
+
+def fetch_funding(symbol: str, start_ms: int, end_ms: int, allow_partial_start: bool = False) -> pd.DataFrame:
+    """Fetch Bitget historical funding (strict range checks unless allow_partial_start)."""
+    return _bitget_data().fetch_funding(symbol, start_ms, end_ms, allow_partial_start=allow_partial_start)
 
 
 def fetch_oi(symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
@@ -190,6 +231,8 @@ class HistoricalStore:
     oi: dict
     end: pd.Timestamp
     oi_unavailable: dict = field(default_factory=dict)
+    funding_unavailable: dict = field(default_factory=dict)
+    funding_partial: dict = field(default_factory=dict)
 
 
 class ReplayExchange:
@@ -472,13 +515,24 @@ def load_store(start: pd.Timestamp, end: pd.Timestamp) -> HistoricalStore:
     funding = {}
     oi = {}
     oi_unavailable = {}
+    funding_unavailable = {}
+    funding_partial = {}
 
     for symbol in DATA_SYMBOLS:
         for key, interval in INTERVALS.items():
             print(f"Downloading Bitget {symbol} {interval}...")
             candles[(symbol, key)] = fetch_klines(symbol, interval, start_ms, outcome_end_ms)
 
-        funding[symbol] = fetch_funding(symbol, start_ms, market_end_ms)
+        # Funding is read only at/after the first scan (never during indicator warmup), so it is
+        # requested from the scan start, not from the 20-day LONG warmup. Bitget serves ~90 days.
+        funding_start_ms = int((start - pd.Timedelta(hours=24)).timestamp() * 1000)
+        funding[symbol], funding_reason, funding_first = load_funding(symbol, funding_start_ms, market_end_ms)
+        if funding_reason:
+            funding_unavailable[symbol] = funding_reason
+            print(f"BITGET_FUNDING_UNAVAILABLE symbol={symbol} reason={funding_reason}")
+        elif funding_first:
+            funding_partial[symbol] = funding_first
+            print(f"BITGET_FUNDING_PARTIAL symbol={symbol} first_record={funding_first}")
         try:
             oi[symbol] = fetch_oi(symbol, start_ms, market_end_ms)
         except RuntimeError as exc:
@@ -509,6 +563,8 @@ def load_store(start: pd.Timestamp, end: pd.Timestamp) -> HistoricalStore:
         oi=oi,
         end=end,
         oi_unavailable=oi_unavailable,
+        funding_unavailable=funding_unavailable,
+        funding_partial=funding_partial,
     )
 
 
@@ -795,6 +851,13 @@ def run():
                 "funding": "Bitget V3",
                 "open_interest": "Bitget V3",
                 "live_exchange": "Bitget USDT-FUTURES only",
+            },
+            "funding_coverage": {
+                "policy": funding_policy(),
+                "status": "PARTIAL_UNAVAILABLE" if (store.funding_unavailable or store.funding_partial) else "COMPLETE",
+                "unavailable_symbols": store.funding_unavailable,
+                "partial_first_record": store.funding_partial,
+                "note": "Bitget funding history is limited (~90 days); missing funding is UNAVAILABLE, never imputed",
             },
             "oi_coverage": {
                 "status": "PARTIAL_UNAVAILABLE" if store.oi_unavailable else "COMPLETE",

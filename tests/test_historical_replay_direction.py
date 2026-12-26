@@ -596,7 +596,7 @@ def test_load_store_uses_forward_horizon_only_for_candles(monkeypatch):
         calls["candles"].append((start_ms, end_ms))
         return pd.DataFrame()
 
-    def fake_funding(symbol, start_ms, end_ms):
+    def fake_funding(symbol, start_ms, end_ms, allow_partial_start=False):
         calls["funding"].append((start_ms, end_ms))
         return pd.DataFrame()
 
@@ -614,7 +614,9 @@ def test_load_store_uses_forward_horizon_only_for_candles(monkeypatch):
     expected_market_end = int(end.timestamp() * 1000)
     expected_outcome_end = int((end + pd.Timedelta(hours=72)).timestamp() * 1000)
     assert calls["candles"] == [(expected_start, expected_outcome_end)]
-    assert calls["funding"] == [(expected_start, expected_market_end)]
+    # candles need the indicator warmup; funding is only read from the first scan (Bitget serves ~90d)
+    expected_funding_start = int((start - pd.Timedelta(hours=24)).timestamp() * 1000)
+    assert calls["funding"] == [(expected_funding_start, expected_market_end)]
     assert calls["oi"] == [(expected_start, expected_market_end)]
 
 
@@ -629,7 +631,7 @@ def test_load_store_records_bitget_oi_coverage_as_unavailable_without_fallback(m
     monkeypatch.setattr(replay, "INTERVALS", {"1h": "1h"})
     monkeypatch.setattr(replay, "WARMUP_HOURS", 1)
     monkeypatch.setattr(replay, "fetch_klines", lambda *args: pd.DataFrame())
-    monkeypatch.setattr(replay, "fetch_funding", lambda *args: pd.DataFrame())
+    monkeypatch.setattr(replay, "fetch_funding", lambda *args, **kwargs: pd.DataFrame())
 
     def unavailable_oi(*args):
         raise RuntimeError("no_bitget_oi:ETH/USDT:USDT_in_requested_range")
