@@ -73,6 +73,8 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 6. (2026-12-27) Check the first scanner runs after `498a186` for `candle fetch failed` / `incomplete candle history`. Count stats only from signals created after the merge.
 7. Done: daily report state fix (PR #140). PR #118 is superseded by #139 and can be closed.
 
+8. (2026-12-27) Owner wants stats counted only from the tracker fix (2026-12-27T00:32:08Z). PR on `feat/stats-since-tracker-fix` (reporting only; confidence/sizing win rate unchanged), needs owner ok to merge. First post-fix run 52033340958: success, no candle fetch errors, 8 SL_HIT, 4 OPEN_TP1, 21 new signals; not checked against exchange charts.
+
 ## 7. Paste this at the start of a new session
 "Read AI_HANDOFF.md in the repo Mystgraider/ai-crypto-scan (branch research/ai-handoff) and follow its rules. Summarize the current state in 10 lines, then continue with the next step. Do not push to main. I will give a fine-grained token only if needed and will revoke it after."
 
