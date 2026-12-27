@@ -48,7 +48,7 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 - **All live outcome figures recorded before the fix (including SHORT TP3 rates and LONG realized R in this file) are unreliable.** Re-check them on post-merge data. Already-closed rows were not recomputed.
 - Fixed by PR #139, squash-merged to main as `498a186` with the owner's ok: replays 5m candles from the first one after entry.
 - CI `verify` passed on the PR; 335 tests passed locally with an empty `ccxt` stub. NOT verified against live Bitget data.
-- State race: the daily report only reads, but its save step could commit a stale `signals.csv` over newer scanner rows (reproduced in a local simulation; no `update signal statuses` commit found in recent history). Fix is on `fix/daily-report-state-revert`, NOT merged; needs owner ok.
+- State race: the daily report only reads, but its save step could commit a stale `signals.csv` over newer scanner rows (reproduced in a local simulation; no `update signal statuses` commit found in recent history). Fixed by PR #140, squash-merged to main with the owner's ok (2026-12-27).
 
 ## 4. Bitget data (measured by probe, branch `research/bitget-probe`, data `probe/bitget-data`)
 - Candles 5m/4H: >= 365 days, 0 gaps even on illiquid symbols. Funding history: ONLY ~90 days; some symbols have 4h funding interval. OI history: ~24-30 rows (effectively none).
@@ -71,7 +71,7 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 5. Owner decisions pending: circuit breaker (off), dead config cleanup, whether to merge SHORT gate (PR #129) after forward data.
 
 6. (2026-12-27) Check the first scanner runs after `498a186` for `candle fetch failed` / `incomplete candle history`. Count stats only from signals created after the merge.
-7. Owner reviews/merges the `fix/daily-report-state-revert` PR. PR #118 is superseded by #139.
+7. Done: daily report state fix (PR #140). PR #118 is superseded by #139 and can be closed.
 
 ## 7. Paste this at the start of a new session
 "Read AI_HANDOFF.md in the repo Mystgraider/ai-crypto-scan (branch research/ai-handoff) and follow its rules. Summarize the current state in 10 lines, then continue with the next step. Do not push to main. I will give a fine-grained token only if needed and will revoke it after."
