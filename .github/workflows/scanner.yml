@@ -90,8 +90,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
+    # Read-only on purpose. A save step here would commit this job's older copy
+    # of signals.csv over rows the scanner pushed while the report was running.
     permissions:
-      contents: write
+      contents: read
 
     env:
       PYTHONUNBUFFERED: "1"
@@ -117,24 +119,3 @@ jobs:
 
       - name: Send Daily Report
         run: python daily_report_runner.py
-
-      - name: Save updated statuses
-        if: always()
-        run: |
-          git config user.name "Elite Scanner Bot"
-          git config user.email "bot@elitescanner.dev"
-
-          # Re-anchor before pushing so manual merges or other state commits
-          # cannot cause a non-fast-forward failure.
-          git fetch origin main
-          git reset --mixed origin/main
-
-          git add storage/signals.csv || true
-
-          if git diff --staged --quiet; then
-            echo "No updated signal statuses to commit."
-            exit 0
-          fi
-
-          git commit -m "chore: update signal statuses [skip ci]"
-          git push origin HEAD:main
