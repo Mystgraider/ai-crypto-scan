@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from reports import analytics_engine
 from reports.stats_window import signals_since
 
@@ -23,3 +25,8 @@ def test_analytics_window_is_opt_in(monkeypatch):
     engine = analytics_engine.AnalyticsEngine()
     assert engine.compute(since=CUTOFF)["total_signals"] == 1
     assert engine.compute()["total_signals"] == 2
+
+
+def test_replay_analytics_stand_in_accepts_the_same_arguments():
+    source = (Path(__file__).resolve().parents[1] / "tools/historical_replay.py").read_text(encoding="utf-8")
+    assert "def compute(self, since=None):" in source
