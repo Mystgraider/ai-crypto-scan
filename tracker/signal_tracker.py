@@ -13,6 +13,7 @@ Phase 2D-H.4 adds explicit execution-evidence recording. TP1/TP2/TP3
 price milestones do not imply that an order was actually filled.
 """
 
+import math
 from datetime import datetime, timezone, timedelta
 from storage.signal_logger import (
     load_signals,
@@ -23,6 +24,11 @@ from loaders.market_data_loader import MarketDataLoader
 
 SIGNAL_EXPIRY_HOURS = 72
 ACTIVE_STATUSES = {"OPEN", "OPEN_TP1", "OPEN_TP2"}
+STATUS_RANK = {"OPEN": 0, "OPEN_TP1": 1, "OPEN_TP2": 2}
+TRACK_TIMEFRAME = "5m"
+TRACK_CANDLE = timedelta(minutes=5)
+# Give up on unavailable history (e.g. delisted symbol) after this long.
+STALE_GRACE = timedelta(days=7)
 
 
 class SignalTracker:
@@ -75,105 +81,146 @@ class SignalTracker:
         )
 
     def run(self):
-        all_active = [s for s in load_signals() if s.get("status") in ACTIVE_STATUSES]
-        if not all_active:
-            print("📊 Tracker: no active signals")
-            return
-
+        active = [s for s in load_signals() if s.get("status") in ACTIVE_STATUSES]
         now = datetime.now(timezone.utc)
-        expiry_cutoff = now - timedelta(hours=SIGNAL_EXPIRY_HOURS)
-        signals = []
+        pending = {}
 
-        for s in all_active:
+        for sig in active:
             try:
-                ts = self._parse_signal_timestamp(s.get("timestamp"))
-                if ts > now:
-                    print(
-                        f"  ⚠️  {s.get('symbol', '?')} {s.get('direction', '?')} "
-                        "→ skipped: future_signal_timestamp"
-                    )
-                    continue
-                if ts < expiry_cutoff:
-                    age_h = int((now - ts).total_seconds() / 3600)
-                    update_signal_tracking(
-                        s["symbol"], s["direction"], float(s["entry"]), "EXPIRED",
-                        event_at=now.isoformat(),
-                    )
-                    print(f"  ⏰ {s['symbol']} {s['direction']} → EXPIRED (age: {age_h}h)")
-                    continue
+                ts = self._parse_signal_timestamp(sig.get("timestamp"))
             except (TypeError, ValueError) as exc:
-                print(f"  ⚠️  {s.get('symbol', '?')} {s.get('direction', '?')} → skipped: {exc}")
+                print(f"  ⚠️  {sig.get('symbol', '?')} {sig.get('direction', '?')} → skipped: {exc}")
                 continue
-            signals.append(s)
+            if ts > now:
+                print(
+                    f"  ⚠️  {sig.get('symbol', '?')} {sig.get('direction', '?')} "
+                    "→ skipped: future_signal_timestamp"
+                )
+                continue
+            pending.setdefault(sig["symbol"], []).append((ts, sig))
 
-        if not signals:
+        if not pending:
             print("📊 Tracker: no active signals")
             return
 
-        print(f"📊 Tracker: checking {len(signals)} active signal(s)")
+        print(f"📊 Tracker: checking {sum(map(len, pending.values()))} active signal(s)")
 
-        for sig in signals:
-            symbol = sig["symbol"]
-            direction = sig["direction"]
-            entry = float(sig["entry"])
-            sl = float(sig["sl"])
-            initial_sl = float(sig.get("initial_sl") or sl)
-            tp1 = float(sig["tp1"])
-            tp2 = float(sig["tp2"])
-            tp3 = float(sig["tp3"])
-            status = sig.get("status", "OPEN")
-
+        for symbol, entries in pending.items():
+            since = min(self._first_candle_open(ts) for ts, _ in entries)
+            until = min(now, max(ts for ts, _ in entries) + timedelta(hours=SIGNAL_EXPIRY_HOURS))
             try:
-                df = self.loader.get_ohlcv(symbol, limit=2)
-                candle = df.iloc[-1]
-                price = float(candle["close"])
-                high = float(candle["high"])
-                low = float(candle["low"])
+                df = self.loader.get_ohlcv_since(
+                    symbol, TRACK_TIMEFRAME, self._ms(since), self._ms(until)
+                )
+                candles = [
+                    (row.timestamp.to_pydatetime(), float(row.high), float(row.low), float(row.close))
+                    for row in df.itertuples(index=False)
+                ]
             except Exception as e:
-                print(f"  ⚠️  {symbol}: price fetch failed — {e}")
+                print(f"  ⚠️  {symbol}: candle fetch failed — {e}")
+                candles = []
+
+            for ts, sig in entries:
+                try:
+                    self._replay(sig, ts, candles, now)
+                except (KeyError, TypeError, ValueError) as exc:
+                    print(f"  ⚠️  {symbol} {sig.get('direction', '?')} → skipped: {exc}")
+
+    @staticmethod
+    def _ms(value):
+        return int(value.timestamp() * 1000)
+
+    @staticmethod
+    def _first_candle_open(ts):
+        """First candle that opens at or after the signal.
+
+        The candle in progress at signal time also holds pre-entry prices, so
+        it is never used.
+        """
+        seconds = TRACK_CANDLE.total_seconds()
+        return datetime.fromtimestamp(
+            math.ceil(ts.timestamp() / seconds) * seconds, tz=timezone.utc
+        )
+
+    def _replay(self, sig, ts, candles, now):
+        """Rebuild the lifecycle from entry, then persist only what is new.
+
+        Replaying from the initial stop on every run means a delayed or skipped
+        run cannot lose a level touch. Only the gap-free history from the first
+        post-entry candle is trusted.
+        """
+        symbol = sig["symbol"]
+        direction = sig["direction"]
+        entry = float(sig["entry"])
+        sl = float(sig.get("initial_sl") or sig["sl"])
+        tp1, tp2, tp3 = (float(sig[key]) for key in ("tp1", "tp2", "tp3"))
+        stored_rank = STATUS_RANK[sig["status"]]
+        expires_at = ts + timedelta(hours=SIGNAL_EXPIRY_HOURS)
+        status = "OPEN"
+        expected = self._first_candle_open(ts)
+
+        for opened_at, high, low, close in candles:
+            if opened_at < expected:
                 continue
+            if opened_at != expected or opened_at >= expires_at:
+                break
+            expected += TRACK_CANDLE
 
             result = self._check(
-                direction,
-                price,
-                entry,
-                sl,
-                tp1,
-                tp2,
-                tp3,
-                status,
-                high=high,
-                low=low,
+                direction, close, entry, sl, tp1, tp2, tp3, status,
+                high=high, low=low,
             )
             if not result:
                 continue
 
-            new_status = result["status"]
-            new_sl = result.get("sl")
-            event_price = result.get("event_price", price)
-            terminal = new_status in {"TP3_HIT", "SL_HIT"}
+            status = result["status"]
+            terminal = status in {"TP3_HIT", "SL_HIT"}
+            if not terminal and STATUS_RANK[status] <= stored_rank:
+                sl = result.get("sl", sl)
+                continue
+
+            event_price = result["event_price"]
             realized_r = None
             if terminal:
-                if new_status == "TP3_HIT":
-                    realized_r = self._realized_r(direction, entry, initial_sl, event_price)
-                else:
-                    # If SL is breakeven after TP1, terminal R is 0 here.
-                    # The current schema has no partial-exit quantity, so
-                    # partial TP1/TP2 P&L is intentionally not fabricated.
-                    realized_r = self._realized_r(direction, entry, sl, event_price)
+                # A breakeven stop after TP1 is 0R. Partial exits are not
+                # fabricated because the schema has no inferred quantities.
+                initial_sl = float(sig.get("initial_sl") or sig["sl"])
+                realized_r = (
+                    self._realized_r(direction, entry, initial_sl, event_price)
+                    if status == "TP3_HIT" or sl != entry else 0.0
+                )
+            new_sl = result.get("sl")
+            sl = sl if new_sl is None else new_sl
 
             updated = update_signal_tracking(
-                symbol, direction, entry, new_status,
+                symbol, direction, entry, status,
                 new_sl=new_sl,
-                event_at=now.isoformat(),
+                event_at=opened_at.isoformat(),
                 event_price=event_price,
                 realized_r=realized_r,
+                timestamp=sig.get("timestamp"),
             )
-
             if updated:
                 suffix = f" | SL→{new_sl}" if new_sl is not None else ""
                 r_suffix = f" | R={realized_r:.2f}" if realized_r is not None else ""
-                print(f"  🔄 {symbol} {direction} → {new_status} @ {event_price:.4f}{suffix}{r_suffix}")
+                print(f"  🔄 {symbol} {direction} → {status} @ {event_price:.4f}{suffix}{r_suffix}")
+            if terminal:
+                return
+
+        if now < expires_at:
+            return
+
+        covered = expected >= expires_at
+        if not covered and now < expires_at + STALE_GRACE:
+            print(f"  ⚠️  {symbol} {direction} → incomplete candle history; will retry")
+            return
+
+        update_signal_tracking(
+            symbol, direction, entry, "EXPIRED",
+            event_at=(expires_at if covered else now).isoformat(),
+            timestamp=sig.get("timestamp"),
+        )
+        print(f"  ⏰ {symbol} {direction} → EXPIRED")
 
     @staticmethod
     def _long_sl_hit(price, sl):
