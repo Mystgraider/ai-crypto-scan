@@ -1,6 +1,6 @@
 # AI HANDOFF: ai-crypto-scan (read this FIRST, update it LAST)
 
-Repo: github.com/Mystgraider/ai-crypto-scan. Owner replies in Taglish. Last updated: 2026-12-25.
+Repo: github.com/Mystgraider/ai-crypto-scan. Owner replies in Taglish. Last updated: 2026-12-27.
 A new AI session has NO memory of previous chats. Everything below is the only context you get.
 
 ## 0. Rules from the owner (never break)
@@ -43,6 +43,13 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 - main persists only 39 signal fields (no rsi_4h, adx_4h, MACD, ATR%, EMA); research branches persist 90.
 - Only 4 of 52 test files read source; the rest are behavioral. 321 tests pass on main.
 
+### Signal tracker bug (found and fixed 2026-12-27)
+- Before the fix the tracker checked only the latest 1h candle. Median gap between completed scans since Oct 1 was 5.3h (p90 8.8h, max 25.3h; from `scan_debug_log.jsonl`), so SL/TP touches were missed. Pre-entry prices in that candle could also close a signal (132 SL_HIT rows closed within 1 minute).
+- **All live outcome figures recorded before the fix (including SHORT TP3 rates and LONG realized R in this file) are unreliable.** Re-check them on post-merge data. Already-closed rows were not recomputed.
+- Fixed by PR #139, squash-merged to main as `498a186` with the owner's ok: replays 5m candles from the first one after entry.
+- CI `verify` passed on the PR; 335 tests passed locally with an empty `ccxt` stub. NOT verified against live Bitget data.
+- Unfixed: scanner and daily_report have separate concurrency groups and both commit `signals.csv` after `git reset --mixed origin/main`, so one can overwrite the other.
+
 ## 4. Bitget data (measured by probe, branch `research/bitget-probe`, data `probe/bitget-data`)
 - Candles 5m/4H: >= 365 days, 0 gaps even on illiquid symbols. Funding history: ONLY ~90 days; some symbols have 4h funding interval. OI history: ~24-30 rows (effectively none).
 - Root cause of ChatGPT's replay errors (`bitget_funding:*_starts_after_requested_range`): replay asked for funding over the 20-day LONG warmup (~115 days old).
@@ -62,6 +69,9 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 3. Pre-registered LONG test on Bitget data for the "strong confirmation / 4H not neutral" hypothesis. Expect no edge; keep LONG disabled unless it passes a sealed holdout AND mean realized R > 0.
 4. Persist full telemetry (90 fields) in main's signals.csv (separate branch, no strategy change) so live data becomes usable.
 5. Owner decisions pending: circuit breaker (off), dead config cleanup, whether to merge SHORT gate (PR #129) after forward data.
+
+6. (2026-12-27) Check the first scanner runs after `498a186` for `candle fetch failed` / `incomplete candle history`. Count stats only from signals created after the merge.
+7. Fix the state-commit race between scanner and daily_report.
 
 ## 7. Paste this at the start of a new session
 "Read AI_HANDOFF.md in the repo Mystgraider/ai-crypto-scan (branch research/ai-handoff) and follow its rules. Summarize the current state in 10 lines, then continue with the next step. Do not push to main. I will give a fine-grained token only if needed and will revoke it after."
