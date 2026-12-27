@@ -179,7 +179,7 @@ class SignalTrackerLifecycleTests(unittest.TestCase):
              patch("tracker.signal_tracker.update_signal_tracking") as update_tracking:
             self.tracker.run()
 
-        self.tracker.loader.get_ohlcv.assert_not_called()
+        self.tracker.loader.get_ohlcv_since.assert_not_called()
         update_tracking.assert_not_called()
 
     def test_invalid_direction_is_ignored(self):

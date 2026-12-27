@@ -112,3 +112,37 @@ class MarketDataLoader:
         """Return the configured 5M candle window."""
         effective_limit = CONFIG["ohlcv_limit"] if limit is None else limit
         return self.get_ohlcv(symbol, timeframe="5m", limit=effective_limit)
+
+    def get_ohlcv_since(
+        self,
+        symbol: str,
+        timeframe: str,
+        since_ms: int,
+        until_ms: int,
+        page_limit: int = 200,
+    ) -> pd.DataFrame:
+        """Return all candles opening in [since_ms, until_ms], paginating as needed.
+
+        Not cached: callers need the latest candles. Gaps are preserved so the
+        caller can decide how much of the history is trustworthy.
+        """
+        rows = {}
+        cursor = int(since_ms)
+        while cursor <= until_ms:
+            page = self.exchange.fetch_ohlcv(
+                symbol, timeframe=timeframe, since=cursor, limit=page_limit
+            )
+            fresh = [row for row in page if row[0] >= cursor]
+            if not fresh:
+                break
+            for row in fresh:
+                if row[0] <= until_ms:
+                    rows[row[0]] = row
+            cursor = int(max(row[0] for row in fresh)) + 1
+
+        df = pd.DataFrame(
+            [rows[key] for key in sorted(rows)],
+            columns=["timestamp", "open", "high", "low", "close", "volume"],
+        )
+        df["timestamp"] = pd.to_datetime(df["timestamp"], unit="ms", utc=True)
+        return df

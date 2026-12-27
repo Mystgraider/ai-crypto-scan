@@ -109,6 +109,7 @@ def update_signal_tracking(
     symbol: str, direction: str, entry: float, new_status: str,
     new_sl: float | None = None, event_at: str | None = None,
     event_price: float | None = None, realized_r: float | None = None,
+    timestamp: str | None = None,
 ) -> bool:
     """Persist lifecycle state and event data for the latest active signal."""
     _ensure_file()
@@ -122,6 +123,7 @@ def update_signal_tracking(
             and row.get("direction") == direction
             and float(row.get("entry", 0)) == entry
             and row.get("status") in ACTIVE_STATUSES
+            and (timestamp is None or row.get("timestamp") == timestamp)
         ):
             row["status"] = new_status
             if not row.get("initial_sl"):
