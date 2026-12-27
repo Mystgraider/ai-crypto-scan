@@ -1535,8 +1535,8 @@ def main():
     SignalTracker().run()
 
     print("\n[7/8] Analytics...")
-    s = AnalyticsEngine().compute()
-    print(f"      {s['total_signals']} total | {s['open']} open | WR:{s['win_rate']}% | PF:{s['profit_factor']}")
+    s = AnalyticsEngine().compute(since=CONFIG.get("stats_since"))
+    print(f"      Since {CONFIG.get('stats_since')}: {s['total_signals']} total | {s['open']} open | WR:{s['win_rate']}% | PF:{s['profit_factor']}")
 
     print("\n[8/8] Done ✅")
     print("=" * 55)

@@ -64,6 +64,9 @@ CONFIG = {
     "beta_filter_enabled": True,
     "beta_short_block_above": 1.5,
     "oi_enabled": True,
+    # Performance stats count only signals created from this moment (tracker fix,
+    # PR #139). Older outcomes were recorded by the faulty tracker.
+    "stats_since": "2026-12-27T00:32:08+00:00",
     "db_version": "1.0.0",
     "config_version": "2.2.0",
     "strategy_version": "6.2.0",

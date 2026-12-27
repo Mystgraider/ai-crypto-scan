@@ -528,7 +528,7 @@ def run():
     captured = []
 
     class ReplayAnalytics:
-        def compute(self):
+        def compute(self, since=None):
             # Confidence is diagnostic only. A neutral expanding-history WR
             # avoids leaking future outcomes into candidate generation.
             return {

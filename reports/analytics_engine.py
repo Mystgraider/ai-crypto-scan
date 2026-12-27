@@ -1,5 +1,6 @@
 from reports.execution_outcome import calculate_canonical_trade_r
 from storage.signal_logger import load_signals
+from reports.stats_window import signals_since
 
 ACTIVE_STATUSES = {"OPEN", "OPEN_TP1", "OPEN_TP2"}
 TERMINAL_STATUSES = {"TP3_HIT", "SL_HIT", "EXPIRED"}
@@ -26,8 +27,8 @@ class AnalyticsEngine:
                 outcomes.append((signal, outcome.realized_r))
         return outcomes
 
-    def compute(self) -> dict:
-        signals = load_signals()
+    def compute(self, since: str | None = None) -> dict:
+        signals = signals_since(load_signals(), since)
         closed = [s for s in signals if s.get("status") in TERMINAL_STATUSES]
         active = [s for s in signals if s.get("status") in ACTIVE_STATUSES]
 

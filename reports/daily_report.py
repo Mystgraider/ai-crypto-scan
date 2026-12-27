@@ -8,6 +8,8 @@ Uses canonical realized R from Phase 2D-H.5 instead of fixed TP assumptions.
 from datetime import datetime, timezone
 from reports.execution_outcome import calculate_canonical_trade_r
 from storage.signal_logger import load_signals
+from reports.stats_window import signals_since
+from config import CONFIG
 from alerts.telegram_alerts import send_telegram_alert
 
 ACTIVE_STATUSES = {"OPEN", "OPEN_TP1", "OPEN_TP2"}
@@ -19,7 +21,7 @@ class DailyReport:
 
     def send(self):
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        all_signals = load_signals()
+        all_signals = signals_since(load_signals(), CONFIG.get("stats_since"))
         today_signals = [s for s in all_signals if s.get("timestamp", "")[:10] == today]
 
         resolved_outcomes = []
