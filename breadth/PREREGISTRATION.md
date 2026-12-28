@@ -1,6 +1,6 @@
 # Market-wide breadth monitor: pre-registration (frozen before any result)
 
-Scope: research only. No production, SHORT, or LONG strategy code is changed. LONG stays disabled.
+Scope: research only. LONG ONLY. SHORT is FROZEN by owner instruction (2026-12-26): it is not modified, re-validated or re-tuned here, and no LONG finding is transferred to SHORT (they are separate strategies). No production code is changed. LONG stays disabled.
 
 ## Question
 LONG and SHORT outcomes follow the direction of the whole market (replay monthly LONG TP3: 9.9/10.6/20.5/5.5%,
@@ -37,6 +37,6 @@ and the partial IC (controlling for B1) stays positive. If nothing passes, the a
 do not add it".
 
 ## Stage 2 (only if Stage 1 passes)
-Freeze the regime rule (no tuning), then evaluate it on a 12-month Bitget replay of LONG and SHORT signals on sealed months.
+Freeze the regime rule (no tuning), then evaluate it on a 12-month Bitget replay of LONG signals ONLY (SHORT excluded) on sealed months.
 Accept only if mean realized R > 0 for the conditioned set, lift vs unconditioned > 0 with a symbol-day clustered CI lower bound > 0,
 and SL distance is not widened. Funding older than ~90 days is UNAVAILABLE on Bitget (explicit), never imputed.
