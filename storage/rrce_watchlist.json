@@ -1,50 +1,38 @@
 {
-  "KAVA/USDT:USDT|SHORT": {
+  "ONE/USDT:USDT|SHORT": {
     "direction": "SHORT",
-    "first_seen": "2026-12-28T07:02:24.812377+00:00",
-    "last_seen": "2026-12-28T07:02:24.812377+00:00",
+    "first_seen": "2026-12-28T17:40:03.503907+00:00",
+    "last_seen": "2026-12-28T17:40:03.503907+00:00",
     "observations": 1,
-    "pool_level": 0.02767,
-    "range_high": 0.02844,
-    "range_low": 0.02523,
-    "regime": "BEAR_CAUTION",
-    "sweep_extreme": 0.02771,
-    "symbol": "KAVA/USDT:USDT"
-  },
-  "RUNE/USDT:USDT|SHORT": {
-    "direction": "SHORT",
-    "first_seen": "2026-12-28T07:02:17.814098+00:00",
-    "last_seen": "2026-12-28T07:02:17.814098+00:00",
-    "observations": 1,
-    "pool_level": 0.4861,
-    "range_high": 0.4995,
-    "range_low": 0.4257,
-    "regime": "BEAR_CAUTION",
-    "sweep_extreme": 0.4875,
-    "symbol": "RUNE/USDT:USDT"
+    "pool_level": 0.0009,
+    "range_high": 0.0009334,
+    "range_low": 0.0008292,
+    "regime": "BEAR_UNCONFIRMED",
+    "sweep_extreme": 0.000908,
+    "symbol": "ONE/USDT:USDT"
   },
   "UNI/USDT:USDT|SHORT": {
     "direction": "SHORT",
-    "first_seen": "2026-12-28T07:01:47.729193+00:00",
-    "last_seen": "2026-12-28T07:01:47.729193+00:00",
+    "first_seen": "2026-12-28T17:38:52.750009+00:00",
+    "last_seen": "2026-12-28T17:38:52.750009+00:00",
     "observations": 1,
     "pool_level": 4.513,
     "range_high": 4.617,
     "range_low": 4.157,
-    "regime": "BEAR_CAUTION",
-    "sweep_extreme": 4.541,
+    "regime": "BEAR_UNCONFIRMED",
+    "sweep_extreme": 4.526,
     "symbol": "UNI/USDT:USDT"
   },
-  "XMR/USDT:USDT|SHORT": {
+  "USDC/USDT:USDT|SHORT": {
     "direction": "SHORT",
-    "first_seen": "2026-12-28T07:02:22.079261+00:00",
-    "last_seen": "2026-12-28T07:02:22.079261+00:00",
+    "first_seen": "2026-12-28T17:40:26.099850+00:00",
+    "last_seen": "2026-12-28T17:40:26.099850+00:00",
     "observations": 1,
-    "pool_level": 394.37,
-    "range_high": 417.5,
-    "range_low": 350.51,
-    "regime": "BEAR_CAUTION",
-    "sweep_extreme": 397.32,
-    "symbol": "XMR/USDT:USDT"
+    "pool_level": 1.0,
+    "range_high": 1.0005,
+    "range_low": 0.9996,
+    "regime": "BEAR_UNCONFIRMED",
+    "sweep_extreme": 1.0001,
+    "symbol": "USDC/USDT:USDT"
   }
 }
