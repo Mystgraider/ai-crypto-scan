@@ -1,0 +1,37 @@
+name: Market breadth data collection (read-only research)
+
+# Public Bitget candles only. No trading, keys or Telegram. Output goes ONLY to branch probe/breadth-data.
+# Trigger: push that changes breadth/request.json on research/market-breadth.
+on:
+  push:
+    branches: [research/market-breadth]
+    paths: [breadth/request.json]
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - run: pip install -r requirements.txt
+      - name: Collect 4H candles for top symbols
+        shell: bash
+        run: |
+          set -o pipefail
+          python tools/market_breadth_collect.py 100 372 2>&1 | tee collect.log
+      - name: Publish to probe/breadth-data only
+        run: |
+          REPO_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          rm -rf /tmp/bd && git init -q /tmp/bd && cd /tmp/bd && git checkout -q -b probe/breadth-data
+          cp "$GITHUB_WORKSPACE"/breadth_4h.csv.gz "$GITHUB_WORKSPACE"/breadth_meta.json "$GITHUB_WORKSPACE"/collect.log .
+          git config user.name probe-bot && git config user.email probe-bot@users.noreply.github.com
+          git add -A && git commit -q -m "breadth data $(date -u +%FT%TZ)" && git push -f "$REPO_URL" HEAD:refs/heads/probe/breadth-data
