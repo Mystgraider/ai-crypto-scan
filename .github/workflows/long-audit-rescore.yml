@@ -1,0 +1,19 @@
+name: LONG audit re-score
+on:
+  push:
+    branches: [research/long-audit-rescore]
+permissions:
+  contents: read
+jobs:
+  rescore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - run: python research_audit/rescore_long.py
+        env:
+          PYTHONPATH: .
