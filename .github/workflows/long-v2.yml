@@ -1,0 +1,19 @@
+name: LONG v2 backtest
+on:
+  push:
+    branches: [research/long-v2]
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - run: python research_long_v2/backtest.py
+        env:
+          PYTHONPATH: .
