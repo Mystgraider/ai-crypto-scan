@@ -1,38 +1,50 @@
 {
-  "ONE/USDT:USDT|SHORT": {
+  "KNC/USDT:USDT|SHORT": {
     "direction": "SHORT",
-    "first_seen": "2026-12-28T17:40:03.503907+00:00",
-    "last_seen": "2026-12-28T17:40:03.503907+00:00",
+    "first_seen": "2026-12-29T01:15:55.239595+00:00",
+    "last_seen": "2026-12-29T01:15:55.239595+00:00",
     "observations": 1,
-    "pool_level": 0.0009,
-    "range_high": 0.0009334,
-    "range_low": 0.0008292,
-    "regime": "BEAR_UNCONFIRMED",
-    "sweep_extreme": 0.000908,
-    "symbol": "ONE/USDT:USDT"
+    "pool_level": 0.0824,
+    "range_high": 0.0839,
+    "range_low": 0.0783,
+    "regime": "RANGE",
+    "sweep_extreme": 0.0825,
+    "symbol": "KNC/USDT:USDT"
   },
-  "UNI/USDT:USDT|SHORT": {
+  "NEO/USDT:USDT|SHORT": {
     "direction": "SHORT",
-    "first_seen": "2026-12-28T17:38:52.750009+00:00",
-    "last_seen": "2026-12-28T17:38:52.750009+00:00",
+    "first_seen": "2026-12-29T01:15:45.576406+00:00",
+    "last_seen": "2026-12-29T01:15:45.576406+00:00",
     "observations": 1,
-    "pool_level": 4.513,
-    "range_high": 4.617,
-    "range_low": 4.157,
-    "regime": "BEAR_UNCONFIRMED",
-    "sweep_extreme": 4.526,
-    "symbol": "UNI/USDT:USDT"
+    "pool_level": 1.412,
+    "range_high": 1.465,
+    "range_low": 1.303,
+    "regime": "RANGE",
+    "sweep_extreme": 1.441,
+    "symbol": "NEO/USDT:USDT"
   },
-  "USDC/USDT:USDT|SHORT": {
+  "QTUM/USDT:USDT|SHORT": {
     "direction": "SHORT",
-    "first_seen": "2026-12-28T17:40:26.099850+00:00",
-    "last_seen": "2026-12-28T17:40:26.099850+00:00",
+    "first_seen": "2026-12-29T01:16:12.546476+00:00",
+    "last_seen": "2026-12-29T01:16:12.546476+00:00",
     "observations": 1,
-    "pool_level": 1.0,
-    "range_high": 1.0005,
-    "range_low": 0.9996,
-    "regime": "BEAR_UNCONFIRMED",
-    "sweep_extreme": 1.0001,
-    "symbol": "USDC/USDT:USDT"
+    "pool_level": 0.563,
+    "range_high": 0.5837,
+    "range_low": 0.5252,
+    "regime": "RANGE",
+    "sweep_extreme": 0.5658,
+    "symbol": "QTUM/USDT:USDT"
+  },
+  "ZRX/USDT:USDT|SHORT": {
+    "direction": "SHORT",
+    "first_seen": "2026-12-29T01:16:00.069760+00:00",
+    "last_seen": "2026-12-29T01:16:00.069760+00:00",
+    "observations": 1,
+    "pool_level": 0.063,
+    "range_high": 0.0648,
+    "range_low": 0.0598,
+    "regime": "RANGE",
+    "sweep_extreme": 0.065,
+    "symbol": "ZRX/USDT:USDT"
   }
 }
