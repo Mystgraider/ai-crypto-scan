@@ -1,6 +1,6 @@
 # AI HANDOFF: ai-crypto-scan (read this FIRST, update it LAST)
 
-Repo: github.com/Mystgraider/ai-crypto-scan. Owner replies in Taglish. Last updated: 2026-12-27.
+Repo: github.com/Mystgraider/ai-crypto-scan. Owner replies in Taglish. Last updated: 2026-12-29.
 A new AI session has NO memory of previous chats. Everything below is the only context you get.
 
 ## 0. Rules from the owner (never break)
@@ -49,6 +49,12 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 - Fixed by PR #139, squash-merged to main as `498a186` with the owner's ok: replays 5m candles from the first one after entry.
 - CI `verify` passed on the PR; 335 tests passed locally with an empty `ccxt` stub. NOT verified against live Bitget data.
 - State race: the daily report only reads, but its save step could commit a stale `signals.csv` over newer scanner rows (reproduced in a local simulation; no `update signal statuses` commit found in recent history). Fixed by PR #140, squash-merged to main with the owner's ok (2026-12-27).
+
+### LONG audit with fixed tracker (2026-12-29, branch `research/long-audit-rescore`, run 52427888325)
+- 1,861 recorded LONG signals re-scored on Bitget 5m candles: 1,845 closed (TP3 130, SL 1,715), 11 expired, 5 BadSymbol.
+- TP3 7.0%, TP1 24.4%, avg R -0.332; -0.443 after an assumed 0.12% round-trip fee (no funding/slippage).
+- Grades do not separate outcomes (avg R: A -0.22, S -0.35, B -0.40, C -0.36). RRCE-contract sample is only 12. 92% of the sample is from October 2026.
+- Conclusion: no edge; keep LONG disabled. This supersedes the older live LONG figure above.
 
 ## 4. Bitget data (measured by probe, branch `research/bitget-probe`, data `probe/bitget-data`)
 - Candles 5m/4H: >= 365 days, 0 gaps even on illiquid symbols. Funding history: ONLY ~90 days; some symbols have 4h funding interval. OI history: ~24-30 rows (effectively none).
