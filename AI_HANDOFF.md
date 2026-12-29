@@ -56,6 +56,12 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 - Grades do not separate outcomes (avg R: A -0.22, S -0.35, B -0.40, C -0.36). RRCE-contract sample is only 12. 92% of the sample is from October 2026.
 - Conclusion: no edge; keep LONG disabled. This supersedes the older live LONG figure above.
 
+### LONG v2 pre-registered backtest (2026-12-29, branch `research/long-v2`, run 52433423881)
+- 365d Bitget 1h, 40 crypto pairs, cost 0.12%, no funding; survivorship bias favours LONG. Rules in `research_long_v2/PREREGISTRATION.md`.
+- Discovery net R: H1 pullback -0.079, H2 breakout +0.015, H3 dip -0.127, H4 strong pullback -0.014. Only H2 reached holdout: -0.128 (0/5 months positive). NONE PASSED.
+- First run (52432333045) wrongly included stock/commodity tokens; same verdict.
+- The holdout has now been seen for H2; a new LONG idea needs fresh data.
+
 ## 4. Bitget data (measured by probe, branch `research/bitget-probe`, data `probe/bitget-data`)
 - Candles 5m/4H: >= 365 days, 0 gaps even on illiquid symbols. Funding history: ONLY ~90 days; some symbols have 4h funding interval. OI history: ~24-30 rows (effectively none).
 - Root cause of ChatGPT's replay errors (`bitget_funding:*_starts_after_requested_range`): replay asked for funding over the 20-day LONG warmup (~115 days old).
