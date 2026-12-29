@@ -1,0 +1,708 @@
+{
+ "now_utc": "2026-12-29 00:00:00+00:00",
+ "symbols_requested": 100,
+ "symbols_ok": 100,
+ "rows": 187953,
+ "report": {
+  "BTC/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "ETH/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "SOXL/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1582,
+   "expected": 1582,
+   "missing": 0,
+   "first": "2026-04-09 08:00:00+00:00"
+  },
+  "XAU/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "MAGMA/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2188,
+   "expected": 2188,
+   "missing": 0,
+   "first": "2025-12-29 08:00:00+00:00"
+  },
+  "ANT/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1259,
+   "expected": 1259,
+   "missing": 0,
+   "first": "2026-06-02 04:00:00+00:00"
+  },
+  "ZEC/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "KORU/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1137,
+   "expected": 1137,
+   "missing": 0,
+   "first": "2026-06-22 12:00:00+00:00"
+  },
+  "SOL/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "XAG/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2134,
+   "expected": 2134,
+   "missing": 0,
+   "first": "2026-01-07 08:00:00+00:00"
+  },
+  "SOXS/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1582,
+   "expected": 1582,
+   "missing": 0,
+   "first": "2026-04-09 08:00:00+00:00"
+  },
+  "HOME/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "NVDA/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "XRP/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "SNDK/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1547,
+   "expected": 1547,
+   "missing": 0,
+   "first": "2026-04-15 04:00:00+00:00"
+  },
+  "SKHY/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1078,
+   "expected": 1078,
+   "missing": 0,
+   "first": "2026-07-02 08:00:00+00:00"
+  },
+  "SKHYNIX/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1259,
+   "expected": 1259,
+   "missing": 0,
+   "first": "2026-06-02 04:00:00+00:00"
+  },
+  "MU/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1923,
+   "expected": 1923,
+   "missing": 0,
+   "first": "2026-02-11 12:00:00+00:00"
+  },
+  "SKYAI/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "QQQ/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "HYPE/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "MSTR/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "SNXX/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1012,
+   "expected": 1012,
+   "missing": 0,
+   "first": "2026-07-13 08:00:00+00:00"
+  },
+  "CL/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1727,
+   "expected": 1727,
+   "missing": 0,
+   "first": "2026-03-16 04:00:00+00:00"
+  },
+  "SAMSUNG/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1259,
+   "expected": 1259,
+   "missing": 0,
+   "first": "2026-06-02 04:00:00+00:00"
+  },
+  "SPCX/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1216,
+   "expected": 1216,
+   "missing": 0,
+   "first": "2026-06-09 08:00:00+00:00"
+  },
+  "TQQQ/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1637,
+   "expected": 1637,
+   "missing": 0,
+   "first": "2026-03-31 04:00:00+00:00"
+  },
+  "BANK/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "OPENAI/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1300,
+   "expected": 1300,
+   "missing": 0,
+   "first": "2026-05-26 08:00:00+00:00"
+  },
+  "NEAR/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "ICNT/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "RIVER/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "DOGE/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "BTW/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1245,
+   "expected": 1245,
+   "missing": 0,
+   "first": "2026-06-04 12:00:00+00:00"
+  },
+  "SUI/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "ZHIPU/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1126,
+   "expected": 1126,
+   "missing": 0,
+   "first": "2026-06-24 08:00:00+00:00"
+  },
+  "TRUST/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "FRAX/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2086,
+   "expected": 2086,
+   "missing": 0,
+   "first": "2026-01-15 08:00:00+00:00"
+  },
+  "SPY/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1923,
+   "expected": 1923,
+   "missing": 0,
+   "first": "2026-02-11 12:00:00+00:00"
+  },
+  "ADA/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "PEPE/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "PUMP/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "ENA/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "MINIMAX/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1126,
+   "expected": 1126,
+   "missing": 0,
+   "first": "2026-06-24 08:00:00+00:00"
+  },
+  "CRCL/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "MUU/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1161,
+   "expected": 1161,
+   "missing": 0,
+   "first": "2026-06-18 12:00:00+00:00"
+  },
+  "TAO/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "EWY/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1721,
+   "expected": 1721,
+   "missing": 0,
+   "first": "2026-03-17 04:00:00+00:00"
+  },
+  "NBIS/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1505,
+   "expected": 1505,
+   "missing": 0,
+   "first": "2026-04-22 04:00:00+00:00"
+  },
+  "BZ/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1630,
+   "expected": 1630,
+   "missing": 0,
+   "first": "2026-04-01 08:00:00+00:00"
+  },
+  "AMD/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1547,
+   "expected": 1547,
+   "missing": 0,
+   "first": "2026-04-15 04:00:00+00:00"
+  },
+  "XAUT/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "SQQQ/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1637,
+   "expected": 1637,
+   "missing": 0,
+   "first": "2026-03-31 04:00:00+00:00"
+  },
+  "INTC/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "VVV/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "COIN/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "TSLA/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "BAN/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "ONDO/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "NVD/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 123,
+   "expected": 123,
+   "missing": 0,
+   "first": "2026-12-08 12:00:00+00:00"
+  },
+  "NATGAS/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1630,
+   "expected": 1630,
+   "missing": 0,
+   "first": "2026-04-01 08:00:00+00:00"
+  },
+  "GOOGL/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "DRAM/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1391,
+   "expected": 1391,
+   "missing": 0,
+   "first": "2026-05-11 04:00:00+00:00"
+  },
+  "MSTU/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1053,
+   "expected": 1053,
+   "missing": 0,
+   "first": "2026-07-06 12:00:00+00:00"
+  },
+  "PAXG/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "UNI/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "ARB/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "STRK/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "AAPL/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "LTC/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "BNB/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "INIT/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "LINK/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "APT/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "AAVE/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "ALGO/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "WLD/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "MRVL/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "XPT/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1996,
+   "expected": 1996,
+   "missing": 0,
+   "first": "2026-01-30 08:00:00+00:00"
+  },
+  "CAP/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1107,
+   "expected": 1107,
+   "missing": 0,
+   "first": "2026-06-27 12:00:00+00:00"
+  },
+  "BIGTIME/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "SOXX/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1095,
+   "expected": 1095,
+   "missing": 0,
+   "first": "2026-06-29 12:00:00+00:00"
+  },
+  "USAR/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1391,
+   "expected": 1391,
+   "missing": 0,
+   "first": "2026-05-11 04:00:00+00:00"
+  },
+  "CATI/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "BMNR/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1173,
+   "expected": 1173,
+   "missing": 0,
+   "first": "2026-06-16 12:00:00+00:00"
+  },
+  "BLESS/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "XLM/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "CBRS/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1385,
+   "expected": 1385,
+   "missing": 0,
+   "first": "2026-05-12 04:00:00+00:00"
+  },
+  "ZIL/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "O/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1132,
+   "expected": 1132,
+   "missing": 0,
+   "first": "2026-06-23 08:00:00+00:00"
+  },
+  "AVAX/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "SAHARA/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "TRUMP/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "HOLO/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "USELESS/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "SKDD/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 921,
+   "expected": 921,
+   "missing": 0,
+   "first": "2026-07-28 12:00:00+00:00"
+  },
+  "RAM/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1119,
+   "expected": 1119,
+   "missing": 0,
+   "first": "2026-06-25 12:00:00+00:00"
+  },
+  "CRWV/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 1469,
+   "expected": 1469,
+   "missing": 0,
+   "first": "2026-04-28 04:00:00+00:00"
+  },
+  "META/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 2232,
+   "expected": 2232,
+   "missing": 0,
+   "first": "2025-12-22 00:00:00+00:00"
+  },
+  "MINIMAXHKD/USDT:USDT": {
+   "status": "ok pages=23",
+   "bars": 965,
+   "expected": 965,
+   "missing": 0,
+   "first": "2026-07-21 04:00:00+00:00"
+  }
+ }
+}
