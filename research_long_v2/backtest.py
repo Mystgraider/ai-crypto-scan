@@ -138,7 +138,8 @@ def main():
     markets = exchange.load_markets()
     tickers = exchange.fetch_tickers()
     names = [s for s, m in markets.items() if m.get("swap") and m.get("quote") == "USDT"
-             and s in tickers and not is_dated_futures(s) and not is_stock_token(s)]
+             and s in tickers and not is_dated_futures(s) and not is_stock_token(s)
+             and str((m.get("info") or {}).get("isRwa", "")).upper() != "YES"]
     names.sort(key=lambda s: tickers[s].get("quoteVolume") or 0, reverse=True)
     names = names[:40]
     print("UNIVERSE", names)

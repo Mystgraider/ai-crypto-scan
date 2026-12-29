@@ -21,3 +21,8 @@ Discovery pass: n >= 150, mean net R > 0, positive in at least half of the month
 Holdout is computed only for discovery survivors. Final pass: mean net R > 0 and
 day-clustered bootstrap 95% lower bound > 0. Failing all four is a valid result.
 No parameter changes after seeing results.
+
+## Deviation after the first run (52432333045)
+The universe filter let stock and commodity tokens in, against "crypto pairs". They are now
+excluded by Bitget's isRwa flag. No rule or parameter changed. Results of the first run had
+been seen, including the H2 holdout.
