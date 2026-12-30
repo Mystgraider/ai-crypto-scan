@@ -5,6 +5,7 @@ A new AI session has NO memory of previous chats. Everything below is the only c
 
 ## 0. Rules from the owner (never break)
 - SHORT IS FROZEN (owner, 2026-12-26): do NOT modify, re-validate or re-tune SHORT until the owner says so. LONG and SHORT are SEPARATE strategies: never mirror thresholds or transfer findings between them. Shared replay tooling fixes (e.g. funding policy) are allowed only if they do not change SHORT strategy code.
+- UPDATE 2026-12-30 (owner: "sige sa short tayo"): SHORT is unfrozen for MEASUREMENT ONLY (re-scoring recorded signals). Do not change SHORT strategy code, thresholds, SL/TP or gates without a new explicit ok.
 - NEVER push to / merge into `main` without an explicit "ok" for that exact action. Research happens on `research/*` branches.
 - LONG stays DISABLED in production (`LONG_SIGNALS_ENABLED=false` in scanner.yml). Do not enable it.
 - Do not change SL/TP geometry, risk engine, position sizing, leverage, RRCE architecture, or the production circuit breaker unless a defect is proven with evidence.
@@ -82,6 +83,10 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 - Whether draft PR #138 (Bitget funding fix, shared replay tooling) may be merged into ChatGPT's branch; it was held back because SHORT is frozen and replay tooling is shared.
 - Circuit breaker (currently off on main) and dead-config cleanup: owner decisions.
 - Tokens: owner pastes classic PATs with admin scopes; each time, use only what is needed (push research branches, read runs) and ask to revoke. Ask for a fine-grained token (Contents: write, Actions: read/write) instead.
+
+### Current focus (2026-12-30, supersedes the order above)
+- LONG research STOPPED by owner decision; LONG stays disabled. Reopen only with several months of new data or a new pre-registered idea using different information (funding, OI).
+- Now: re-score recorded SHORT signals with the fixed tracker, with 0.12% round-trip fee (`research/short-audit-rescore`). No strategy changes.
 
 ## 7. Paste this at the start of a new session
 "Read AI_HANDOFF.md in the repo Mystgraider/ai-crypto-scan (branch research/ai-handoff) and follow its rules. Summarize the current state in 10 lines, then continue with the next step. Do not push to main. I will give a fine-grained token only if needed and will revoke it after."
