@@ -88,6 +88,11 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 - LONG research STOPPED by owner decision; LONG stays disabled. Reopen only with several months of new data or a new pre-registered idea using different information (funding, OI).
 - Now: re-score recorded SHORT signals with the fixed tracker, with 0.12% round-trip fee (`research/short-audit-rescore`). No strategy changes.
 
+### SHORT re-score and loader bug (2026-12-30)
+- BUG from PR #139, live on main until PR #142 is merged: for windows ending before now, Bitget omits the candle at `since`, so the tracker stops at a false gap; older open signals cannot advance and would be falsely EXPIRED from about 2027-01-03. Fix: branch `fix/candle-since-boundary`, PR #142, verified on real Bitget. NOT merged, needs owner ok.
+- SHORT re-score with fixed loader (`research/short-audit-rescore`, run 52671705752): 6,373 closed (SL/TP3), 803 expired excluded, net after 0.12% fee +0.322R (day-cluster 95% CI 0.01..0.66), gross +0.394. Monthly net: Oct +0.47, Nov +0.44, Dec 0.00. Excluding the two best weeks: +0.18. No funding/slippage. Grade S lowest (+0.26).
+- Verdict: positive over Oct-Nov, flat in December; not proven. No SHORT strategy code changed. First run (52666989464) is INVALID (December missing, loader bug).
+
 ## 7. Paste this at the start of a new session
 "Read AI_HANDOFF.md in the repo Mystgraider/ai-crypto-scan (branch research/ai-handoff) and follow its rules. Summarize the current state in 10 lines, then continue with the next step. Do not push to main. I will give a fine-grained token only if needed and will revoke it after."
 
