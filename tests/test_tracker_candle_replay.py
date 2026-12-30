@@ -118,3 +118,18 @@ def test_loader_paginates():
     loader.exchange = Exchange()
     df = loader.get_ohlcv_since("X", "5m", 0, 449 * 300_000)
     assert len(df) == 450
+
+
+def test_loader_keeps_first_candle_when_exchange_excludes_since():
+    class Exchange:
+        data = [[i * 300_000, 1, 1, 1, 1, 1] for i in range(1, 500)]
+
+        def fetch_ohlcv(self, symbol, timeframe, since, limit):
+            return [row for row in self.data if row[0] > since][:limit]
+
+    loader = MarketDataLoader.__new__(MarketDataLoader)
+    loader.exchange = Exchange()
+    df = loader.get_ohlcv_since("X", "5m", 600_000, 449 * 300_000)
+    assert len(df) == 448
+    assert df.timestamp.iloc[0].value // 1_000_000 == 600_000
+    assert df.timestamp.diff().dropna().nunique() == 1

@@ -128,9 +128,12 @@ class MarketDataLoader:
         """
         rows = {}
         cursor = int(since_ms)
+        # Bitget's recent-candle endpoint omits the candle that opens exactly at
+        # ``since``, so ask one candle early and filter below.
+        step_ms = int(timeframe[:-1]) * {"m": 60, "h": 3600, "d": 86400}[timeframe[-1]] * 1000
         while cursor <= until_ms:
             page = self.exchange.fetch_ohlcv(
-                symbol, timeframe=timeframe, since=cursor, limit=page_limit
+                symbol, timeframe=timeframe, since=cursor - step_ms, limit=page_limit
             )
             fresh = [row for row in page if row[0] >= cursor]
             if not fresh:
