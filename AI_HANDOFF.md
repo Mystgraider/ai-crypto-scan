@@ -50,7 +50,13 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 - main persists only 39 signal fields (no rsi_4h, adx_4h, MACD, ATR%, EMA); research branches persist 90.
 - Only 4 of 52 test files read source; the rest are behavioral. 321 tests pass on main.
 
-## 4. Bitget data (measured by probe, branch `research/bitget-probe`, data `probe/bitget-data`)
+### Restored 2026-12-30 (dropped by commits 032158b/4687e0b; keep these)
+- Tracker bug FIXED on main: PR #139 (`498a186`) replays 5m candles from entry. Before it, only the latest 1h candle was checked, so ALL live outcome figures recorded before 2026-12-27 (including the live LONG -0.402 and SHORT TP3 figures above) are unreliable.
+- PR #140 (`6ce130c`): daily report no longer commits signals.csv. PR #141 (`f759642`): stats count from 2026-12-27T00:32:08Z. PR #118 is superseded by #139.
+- LONG audit with fixed tracker (`research/long-audit-rescore`, run 52427888325): 1,845 closed, TP3 7.0%, avg R -0.332, -0.443 after 0.12% fee. CONFIRMED -0.57 and CONFIRMED_STRONG -0.41 were NOT better than ALLOWED -0.31 (live sample, 92% October).
+- LONG v2 pre-registered 12-month Bitget test (`research/long-v2`, run 52433423881): 40 pairs, 0.12% fee, no funding. Discovery net R: pullback -0.079, breakout +0.015 (holdout -0.128), dip -0.127, strong pullback -0.014. NONE PASSED. This tested NEW entry rules, not the current production LONG.
+
+ (measured by probe, branch `research/bitget-probe`, data `probe/bitget-data`)
 - Candles 5m/4H: >= 365 days, 0 gaps even on illiquid symbols. Funding history: ONLY ~90 days; some symbols have 4h funding interval. OI history: ~24-30 rows (effectively none).
 - Root cause of ChatGPT's replay errors (`bitget_funding:*_starts_after_requested_range`): replay asked for funding over the 20-day LONG warmup (~115 days old).
 - Fix: branch `research/bitget-funding-fix` (draft PR #138 -> `research/bitget-only-long-sandbox-v2-dec14`): funding requested from first scan; `BACKTEST_FUNDING_POLICY=partial|strict`; shortfall recorded as UNAVAILABLE in `metadata.funding_coverage`, never imputed. 387 tests pass. Verified on real Bitget (run 51695089036).
