@@ -4,6 +4,7 @@ Repo: github.com/Mystgraider/ai-crypto-scan. Owner replies in Taglish. Last upda
 A new AI session has NO memory of previous chats. Everything below is the only context you get.
 
 ## 0. Rules from the owner (never break)
+- SHORT IS FROZEN (owner, 2026-12-26): do NOT modify, re-validate or re-tune SHORT until the owner says so. LONG and SHORT are SEPARATE strategies: never mirror thresholds or transfer findings between them. Shared replay tooling fixes (e.g. funding policy) are allowed only if they do not change SHORT strategy code.
 - NEVER push to / merge into `main` without an explicit "ok" for that exact action. Research happens on `research/*` branches.
 - LONG stays DISABLED in production (`LONG_SIGNALS_ENABLED=false` in scanner.yml). Do not enable it.
 - Do not change SL/TP geometry, risk engine, position sizing, leverage, RRCE architecture, or the production circuit breaker unless a defect is proven with evidence.
@@ -38,29 +39,13 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 - Shadow collection (`research/long-shadow-forward`, data `forward-test/long-shadow-data`): 0 signals, BTC filter (EXTREME_BEAR, RSI 10-12) blocked everything. Pre-registration in `long_research/PREREGISTRATION.md` (H1 = BTC 4H uptrend filter, forward data only; >=4 weeks, >=150 resolved gated signals).
 - Bitget strict-confirmation LONG replay (60d, 9 majors): 52 signals, TP3 5 / SL 39 / BE 6 (11.4%). Hypotheses only (n tiny): 4H NEUTRAL 0/20; status ALLOWED 1/37; CONFIRMED+STRONG 4/15.
 
+- Market-breadth study (LONG-only scope; branch `research/market-breadth` @073eb48, run 52424840116, data `probe/breadth-data`: 100 Bitget symbols, 4H, 2025-12-22..2026-12-28, 0 gaps): Stage 1 NOT PASSED. Breadth20/50 have NEGATIVE IC with forward 24h/72h market return in discovery, development and holdout (-0.06..-0.23, mean-reversion, not momentum); sign hit rate ~0.51/0.55/0.51; non-overlapping IC unstable; BTC trend flips sign. Do NOT add breadth as a direction predictor. Only a descriptive concurrent link (monthly breadth50 vs LONG TP3: Jul .39/9.9%, Aug .56/10.6%, Sep .59/20.5%, Oct .32/5.5%, 4 points). Any slow-regime (e.g. 30d breadth) switch is a NEW hypothesis needing its own frozen pre-registration and multi-year data.
+- NO FEES in code: all realized_r and backtests are gross. LONG median SL ~1.16% live -> 0.12% round-trip ~ 0.10R; net breakeven TP3 at RR 6 ~15.7% (gross 14.3%). Proving +EV at 3 signals/day needs ~700 trades (~8 months forward) -> use a 12-month Bitget replay with a fee model instead.
+
 ### Bugs / gaps on main (verified)
 - `circuit_breaker_enabled: False`. 13 dead config keys (e.g. max_daily_losses, btc_rsi_long_ceil, funding_long_block_below, adx_min): real values are hardcoded in engines.
 - main persists only 39 signal fields (no rsi_4h, adx_4h, MACD, ATR%, EMA); research branches persist 90.
 - Only 4 of 52 test files read source; the rest are behavioral. 321 tests pass on main.
-
-### Signal tracker bug (found and fixed 2026-12-27)
-- Before the fix the tracker checked only the latest 1h candle. Median gap between completed scans since Oct 1 was 5.3h (p90 8.8h, max 25.3h; from `scan_debug_log.jsonl`), so SL/TP touches were missed. Pre-entry prices in that candle could also close a signal (132 SL_HIT rows closed within 1 minute).
-- **All live outcome figures recorded before the fix (including SHORT TP3 rates and LONG realized R in this file) are unreliable.** Re-check them on post-merge data. Already-closed rows were not recomputed.
-- Fixed by PR #139, squash-merged to main as `498a186` with the owner's ok: replays 5m candles from the first one after entry.
-- CI `verify` passed on the PR; 335 tests passed locally with an empty `ccxt` stub. NOT verified against live Bitget data.
-- State race: the daily report only reads, but its save step could commit a stale `signals.csv` over newer scanner rows (reproduced in a local simulation; no `update signal statuses` commit found in recent history). Fixed by PR #140, squash-merged to main with the owner's ok (2026-12-27).
-
-### LONG audit with fixed tracker (2026-12-29, branch `research/long-audit-rescore`, run 52427888325)
-- 1,861 recorded LONG signals re-scored on Bitget 5m candles: 1,845 closed (TP3 130, SL 1,715), 11 expired, 5 BadSymbol.
-- TP3 7.0%, TP1 24.4%, avg R -0.332; -0.443 after an assumed 0.12% round-trip fee (no funding/slippage).
-- Grades do not separate outcomes (avg R: A -0.22, S -0.35, B -0.40, C -0.36). RRCE-contract sample is only 12. 92% of the sample is from October 2026.
-- Conclusion: no edge; keep LONG disabled. This supersedes the older live LONG figure above.
-
-### LONG v2 pre-registered backtest (2026-12-29, branch `research/long-v2`, run 52433423881)
-- 365d Bitget 1h, 40 crypto pairs, cost 0.12%, no funding; survivorship bias favours LONG. Rules in `research_long_v2/PREREGISTRATION.md`.
-- Discovery net R: H1 pullback -0.079, H2 breakout +0.015, H3 dip -0.127, H4 strong pullback -0.014. Only H2 reached holdout: -0.128 (0/5 months positive). NONE PASSED.
-- First run (52432333045) wrongly included stock/commodity tokens; same verdict.
-- The holdout has now been seen for H2; a new LONG idea needs fresh data.
 
 ## 4. Bitget data (measured by probe, branch `research/bitget-probe`, data `probe/bitget-data`)
 - Candles 5m/4H: >= 365 days, 0 gaps even on illiquid symbols. Funding history: ONLY ~90 days; some symbols have 4h funding interval. OI history: ~24-30 rows (effectively none).
@@ -77,15 +62,10 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 
 ## 6. Next steps (in order)
 1. Owner reviews/merges PR #138 into ChatGPT's branch (NOT main).
-2. Re-run SHORT validation on Bitget data (same pre-registered protocol); compare with the Binance result. SHORT conclusions are provisional until then.
-3. Pre-registered LONG test on Bitget data for the "strong confirmation / 4H not neutral" hypothesis. Expect no edge; keep LONG disabled unless it passes a sealed holdout AND mean realized R > 0.
+2. ON HOLD (owner froze SHORT): re-validating SHORT on Bitget data. SHORT conclusions in section 3 remain provisional (Binance-based) and must not be changed now.
+3. LONG only: breadth Stage 1 is DONE and FAILED (see section 3). Next: 12-month Bitget LONG replay with a fee model (need owner's Bitget fee tier), then a pre-registered LONG test (regime/majors-only/top-3-per-day) on Bitget data for the "strong confirmation / 4H not neutral" hypothesis. Expect no edge; keep LONG disabled unless it passes a sealed holdout AND mean realized R > 0.
 4. Persist full telemetry (90 fields) in main's signals.csv (separate branch, no strategy change) so live data becomes usable.
 5. Owner decisions pending: circuit breaker (off), dead config cleanup, whether to merge SHORT gate (PR #129) after forward data.
-
-6. (2026-12-27) Check the first scanner runs after `498a186` for `candle fetch failed` / `incomplete candle history`. Count stats only from signals created after the merge.
-7. Done: daily report state fix (PR #140). PR #118 is superseded by #139 and can be closed.
-
-8. (2026-12-27) Owner wants stats counted only from the tracker fix (2026-12-27T00:32:08Z). Merged as PR #141 with the owner's ok (reporting only; confidence/sizing win rate unchanged). `tools/historical_replay.py` ReplayAnalytics must keep the same `compute` signature; the PR's replay run was still in progress at merge time (check the latest Historical Backtest run on that branch). First post-fix run 52033340958: success, no candle fetch errors, 8 SL_HIT, 4 OPEN_TP1, 21 new signals; not checked against exchange charts.
 
 ## 7. Paste this at the start of a new session
 "Read AI_HANDOFF.md in the repo Mystgraider/ai-crypto-scan (branch research/ai-handoff) and follow its rules. Summarize the current state in 10 lines, then continue with the next step. Do not push to main. I will give a fine-grained token only if needed and will revoke it after."
