@@ -100,6 +100,12 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 - On owner's "check": re-score SHORT on clean post-2026-12-27 data with 0.12% fee (`research/short-audit-rescore`).
 - Inference, not tested: SHORT results may follow overall market direction.
 
+### SHORT 4H RSI>=50 gate checked on Bitget (2026-12-30, run 52686769608) - NOT PASSED
+- Pre-registered in `research_audit/GATE_PREREGISTRATION.md` (branch `research/short-audit-rescore`). Re-scored live signals Oct-Dec, 0.12% fee, floor unchanged.
+- Allowed n=1043 net +0.561R (Oct +0.63, Nov +0.46, Dec +0.56); rejected n=5311 +0.280R (Oct +0.43, Nov +0.44, Dec -0.16). Difference +0.281R, day-cluster 95% CI -0.128..+0.692 -> fails criterion 1 only.
+- First 3 per day with gate: +0.202R (n=190), about the same as without (+0.18R).
+- Do not merge PR #129 on this. Re-check the same frozen rule on post-2026-12-30 signals (RSI can be computed after the fact; no code change needed). Owner asked only to test; nothing on main changed.
+
 ## 7. Paste this at the start of a new session
 "Read AI_HANDOFF.md in the repo Mystgraider/ai-crypto-scan (branch research/ai-handoff) and follow its rules. Summarize the current state in 10 lines, then continue with the next step. Do not push to main. I will give a fine-grained token only if needed and will revoke it after."
 
