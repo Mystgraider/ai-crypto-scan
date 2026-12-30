@@ -1,6 +1,6 @@
 # AI HANDOFF: ai-crypto-scan (read this FIRST, update it LAST)
 
-Repo: github.com/Mystgraider/ai-crypto-scan. Owner replies in Taglish. Last updated: 2026-12-29.
+Repo: github.com/Mystgraider/ai-crypto-scan. Owner replies in Taglish. Last updated: 2026-12-30.
 A new AI session has NO memory of previous chats. Everything below is the only context you get.
 
 ## 0. Rules from the owner (never break)
@@ -42,6 +42,9 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 - Market-breadth study (LONG-only scope; branch `research/market-breadth` @073eb48, run 52424840116, data `probe/breadth-data`: 100 Bitget symbols, 4H, 2025-12-22..2026-12-28, 0 gaps): Stage 1 NOT PASSED. Breadth20/50 have NEGATIVE IC with forward 24h/72h market return in discovery, development and holdout (-0.06..-0.23, mean-reversion, not momentum); sign hit rate ~0.51/0.55/0.51; non-overlapping IC unstable; BTC trend flips sign. Do NOT add breadth as a direction predictor. Only a descriptive concurrent link (monthly breadth50 vs LONG TP3: Jul .39/9.9%, Aug .56/10.6%, Sep .59/20.5%, Oct .32/5.5%, 4 points). Any slow-regime (e.g. 30d breadth) switch is a NEW hypothesis needing its own frozen pre-registration and multi-year data.
 - NO FEES in code: all realized_r and backtests are gross. LONG median SL ~1.16% live -> 0.12% round-trip ~ 0.10R; net breakeven TP3 at RR 6 ~15.7% (gross 14.3%). Proving +EV at 3 signals/day needs ~700 trades (~8 months forward) -> use a 12-month Bitget replay with a fee model instead.
 
+- LONG assessment (owner asked "should LONG change?", 2026-12-30): DO NOT change LONG entry indicators or stop yet. Change the MEASUREMENT: add a fee model to the replay and use a 12-month Bitget LONG replay (~1,000 signals at 3/day). "Profitable at 3 signals/day" is not supported by data yet. Remaining pre-registered ideas (none tested): (a) majors-only LONG (BTC/ETH/SOL), (b) top-3-per-day with a FROZEN rank rule, (c) slow regime switch (e.g. trailing 30d breadth; needs multi-year data), plus the contrarian hint from the breadth study ("bounce LONG" after market-wide weakness; exploratory only). Kill rule: if all fail the sealed holdout (net mean R > 0, CI lower bound > 0, SL not widened) keep LONG disabled and move effort to SHORT once the owner unfreezes it.
+- Glossary used with the owner: "breadth" = share of ~100 coins above their EMA (market-wide participation, not just BTC); "fee tier" = Bitget taker/maker fee percentages (NOT a free tier). Unverified default to use if the owner gives none: taker 0.06% / maker 0.02% (state this assumption explicitly in results).
+
 ### Bugs / gaps on main (verified)
 - `circuit_breaker_enabled: False`. 13 dead config keys (e.g. max_daily_losses, btc_rsi_long_ceil, funding_long_block_below, adx_min): real values are hardcoded in engines.
 - main persists only 39 signal fields (no rsi_4h, adx_4h, MACD, ATR%, EMA); research branches persist 90.
@@ -66,6 +69,13 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 3. LONG only: breadth Stage 1 is DONE and FAILED (see section 3). Next: 12-month Bitget LONG replay with a fee model (need owner's Bitget fee tier), then a pre-registered LONG test (regime/majors-only/top-3-per-day) on Bitget data for the "strong confirmation / 4H not neutral" hypothesis. Expect no edge; keep LONG disabled unless it passes a sealed holdout AND mean realized R > 0.
 4. Persist full telemetry (90 fields) in main's signals.csv (separate branch, no strategy change) so live data becomes usable.
 5. Owner decisions pending: circuit breaker (off), dead config cleanup, whether to merge SHORT gate (PR #129) after forward data.
+
+### Pending owner inputs (ask before acting)
+- Bitget futures taker/maker fee (Profile -> Fee Rates) for the fee model.
+- Permission to add a fee model (net R only) to the shared replay tooling; SHORT strategy code must stay untouched.
+- Whether draft PR #138 (Bitget funding fix, shared replay tooling) may be merged into ChatGPT's branch; it was held back because SHORT is frozen and replay tooling is shared.
+- Circuit breaker (currently off on main) and dead-config cleanup: owner decisions.
+- Tokens: owner pastes classic PATs with admin scopes; each time, use only what is needed (push research branches, read runs) and ask to revoke. Ask for a fine-grained token (Contents: write, Actions: read/write) instead.
 
 ## 7. Paste this at the start of a new session
 "Read AI_HANDOFF.md in the repo Mystgraider/ai-crypto-scan (branch research/ai-handoff) and follow its rules. Summarize the current state in 10 lines, then continue with the next step. Do not push to main. I will give a fine-grained token only if needed and will revoke it after."
