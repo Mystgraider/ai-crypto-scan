@@ -1,14 +1,26 @@
 {
+  "DYDX/USDT:USDT|SHORT": {
+    "direction": "SHORT",
+    "first_seen": "2026-12-30T05:13:47.628813+00:00",
+    "last_seen": "2026-12-30T05:13:47.628813+00:00",
+    "observations": 1,
+    "pool_level": 0.0531,
+    "range_high": 0.0561,
+    "range_low": 0.0508,
+    "regime": "RANGE",
+    "sweep_extreme": 0.0532,
+    "symbol": "DYDX/USDT:USDT"
+  },
   "EGLD/USDT:USDT|SHORT": {
     "direction": "SHORT",
     "first_seen": "2026-12-30T02:50:08.007312+00:00",
-    "last_seen": "2026-12-30T02:50:08.007312+00:00",
-    "observations": 1,
+    "last_seen": "2026-12-30T05:13:50.322967+00:00",
+    "observations": 2,
     "pool_level": 2.458,
     "range_high": 2.607,
     "range_low": 2.245,
-    "regime": "BEAR_UNCONFIRMED",
-    "sweep_extreme": 2.475,
+    "regime": "RANGE",
+    "sweep_extreme": 2.459,
     "symbol": "EGLD/USDT:USDT"
   },
   "ENJ/USDT:USDT|SHORT": {
@@ -26,36 +38,36 @@
   "LDO/USDT:USDT|SHORT": {
     "direction": "SHORT",
     "first_seen": "2026-12-30T02:50:43.122078+00:00",
-    "last_seen": "2026-12-30T02:50:43.122078+00:00",
-    "observations": 1,
+    "last_seen": "2026-12-30T05:14:25.641017+00:00",
+    "observations": 2,
     "pool_level": 0.2198,
     "range_high": 0.2277,
     "range_low": 0.1932,
-    "regime": "BEAR_UNCONFIRMED",
+    "regime": "RANGE",
     "sweep_extreme": 0.2201,
     "symbol": "LDO/USDT:USDT"
   },
   "USDC/USDT:USDT|SHORT": {
     "direction": "SHORT",
     "first_seen": "2026-12-30T02:50:53.016957+00:00",
-    "last_seen": "2026-12-30T02:50:53.016957+00:00",
-    "observations": 1,
+    "last_seen": "2026-12-30T05:14:41.193466+00:00",
+    "observations": 2,
     "pool_level": 1.0001,
     "range_high": 1.0005,
     "range_low": 0.9996,
-    "regime": "BEAR_UNCONFIRMED",
+    "regime": "RANGE",
     "sweep_extreme": 1.0002,
     "symbol": "USDC/USDT:USDT"
   },
   "XMR/USDT:USDT|SHORT": {
     "direction": "SHORT",
     "first_seen": "2026-12-30T02:50:21.829342+00:00",
-    "last_seen": "2026-12-30T02:50:21.829342+00:00",
-    "observations": 1,
+    "last_seen": "2026-12-30T05:14:04.583507+00:00",
+    "observations": 2,
     "pool_level": 399.67,
     "range_high": 417.5,
     "range_low": 350.51,
-    "regime": "BEAR_UNCONFIRMED",
+    "regime": "RANGE",
     "sweep_extreme": 400.47,
     "symbol": "XMR/USDT:USDT"
   }
