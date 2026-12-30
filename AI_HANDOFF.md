@@ -89,9 +89,16 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 - Now: re-score recorded SHORT signals with the fixed tracker, with 0.12% round-trip fee (`research/short-audit-rescore`). No strategy changes.
 
 ### SHORT re-score and loader bug (2026-12-30)
-- BUG from PR #139 (fixed): for windows ending before now, Bitget omits the candle at `since`, so the tracker stops at a false gap; older open signals cannot advance and would be falsely EXPIRED from about 2027-01-03. Fixed by PR #142, squash-merged to main as `97791f3` with the owner's ok (2026-12-30), verified on real Bitget. Still to verify: first live run after the merge shows no `incomplete candle history` flood.
+- BUG from PR #139 (fixed): for windows ending before now, Bitget omits the candle at `since`, so the tracker stops at a false gap; older open signals cannot advance and would be falsely EXPIRED from about 2027-01-03. Fixed by PR #142, squash-merged to main as `97791f3` with the owner's ok (2026-12-30), verified on real Bitget. VERIFIED live (run 52684909284, 2026-12-30): 331 active checked, 0 `incomplete candle history`, 0 fetch failures; 59 SL_HIT, 26 TP3_HIT, 14 EXPIRED. Run 52685299357 also succeeded but its log was not read (404).
 - SHORT re-score with fixed loader (`research/short-audit-rescore`, run 52671705752): 6,373 closed (SL/TP3), 803 expired excluded, net after 0.12% fee +0.322R (day-cluster 95% CI 0.01..0.66), gross +0.394. Monthly net: Oct +0.47, Nov +0.44, Dec 0.00. Excluding the two best weeks: +0.18. No funding/slippage. Grade S lowest (+0.26).
 - Verdict: positive over Oct-Nov, flat in December; not proven. No SHORT strategy code changed. First run (52666989464) is INVALID (December missing, loader bug).
+
+### State at end of 2026-12-30 (read this for next steps)
+- Stats from 2026-12-27 as of 13:17 Manila: SL 196, TP3 49, EXPIRED 3, still active 232. Too early to judge (SL resolves faster than TP3).
+- Recommendation given to owner: change nothing for 1-2 weeks, paper trade SHORT only with a written selection rule; no real money yet.
+- Offered, NOT yet approved: measure "first 3 SHORT signals per day" on the re-scored data (measurement only).
+- On owner's "check": re-score SHORT on clean post-2026-12-27 data with 0.12% fee (`research/short-audit-rescore`).
+- Inference, not tested: SHORT results may follow overall market direction.
 
 ## 7. Paste this at the start of a new session
 "Read AI_HANDOFF.md in the repo Mystgraider/ai-crypto-scan (branch research/ai-handoff) and follow its rules. Summarize the current state in 10 lines, then continue with the next step. Do not push to main. I will give a fine-grained token only if needed and will revoke it after."
