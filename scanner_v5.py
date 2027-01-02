@@ -46,6 +46,7 @@ from engines.oi_engine           import OIEngine
 from engines.circuit_breaker     import check as circuit_check
 from alerts.telegram_alerts      import send_telegram_alert, format_signal
 from storage.signal_logger       import save_signal
+from storage.telemetry           import closed_rsi, market_snapshot
 from storage.cooldown_manager    import is_on_cooldown, set_cooldown
 from storage.rrce_watchlist      import active_count, record_stage2_setup
 from tracker.signal_tracker      import SignalTracker
@@ -1175,6 +1176,7 @@ def main():
                     "rrce_risk_contract": _rrce_risk_contract,
                     "rrce_engine_mode": _rrce_engine_mode_final,
                     "rsi":             round(rsi, 2),
+                    "rsi_4h":          closed_rsi(df_4h),
                     "adx":             round(adx, 2),
                     "rel_volume":      round(rel_volume, 2),
                     "spike_tier":      spike["tier"],
@@ -1437,6 +1439,9 @@ def main():
 
         send_telegram_alert(message)
 
+        # Taken after the alert so it cannot delay or block this signal.
+        snapshot = market_snapshot(exchange, sig["symbol"])
+
         save_signal(
             symbol=sig["symbol"],        direction=sig["direction"],
             entry=sig["entry"],          sl=sig["sl"],
@@ -1459,6 +1464,8 @@ def main():
             rrce_choch_confirmed=sig.get("rrce_choch_confirmed", False),
             rrce_risk_contract=sig.get("rrce_risk_contract", "ATR_FALLBACK"),
             rrce_engine_mode=sig.get("rrce_engine_mode", ""),
+            rsi_4h=sig.get("rsi_4h", ""),
+            **snapshot,
         )
 
         set_cooldown(sig["symbol"])
