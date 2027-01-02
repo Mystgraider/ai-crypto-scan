@@ -106,6 +106,12 @@ Pre-register hypotheses, then chronological DISCOVERY -> DEVELOPMENT -> sealed H
 - First 3 per day with gate: +0.202R (n=190), about the same as without (+0.18R).
 - Do not merge PR #129 on this. Re-check the same frozen rule on post-2026-12-30 signals (RSI can be computed after the fact; no code change needed). Owner asked only to test; nothing on main changed.
 
+### Signal telemetry logging (2027-01-02, owner: "sige add mo then update handover")
+- PR #143 (branch `feat/signal-telemetry`, commit `8610d18`) - OPEN, NOT merged; needs the owner's explicit "merge". Logging only: adds `rsi_4h`, `open_interest`, `volume_24h_usdt`, `spread_pct` to `storage/signals.csv` for new signals (new `storage/telemetry.py`). No selection/threshold/SL/TP change. 343 tests passed locally (ccxt stubbed).
+- Field probe on real Bitget (run 53223869145, branch `research/telemetry-probe`): BTC/ETH/DOGE returned all three market fields. NOT verified: a live scanner run writing the new columns (only possible after merge).
+- OI engine still reports `UNAVAILABLE` on all post-fix signals (related open PR #121); not changed here.
+- Early post-fix SHORT reading (signals up to 2026-12-29 19:59 UTC, from main's signals.csv, 0.12% fee): 369 SL/TP3 closed, net -0.19R; by day +1.20 / -0.55 / -0.98; 19 expired excluded. Only 3 days: not a verdict, no strategy change.
+
 ## 7. Paste this at the start of a new session
 "Read AI_HANDOFF.md in the repo Mystgraider/ai-crypto-scan (branch research/ai-handoff) and follow its rules. Summarize the current state in 10 lines, then continue with the next step. Do not push to main. I will give a fine-grained token only if needed and will revoke it after."
 
