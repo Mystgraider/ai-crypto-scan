@@ -17,6 +17,7 @@ FIELDNAMES = [
     "ai_rank_score", "ai_rank_raw", "confidence", "ai_attribution",
     "rrce_status", "rrce_failed_stage", "rrce_failure_reason",
     "rrce_choch_confirmed", "rrce_risk_contract", "rrce_engine_mode",
+    "rsi_4h", "open_interest", "volume_24h_usdt", "spread_pct",
     "status",
     "tp1_hit_at", "tp2_hit_at", "tp3_hit_at",
     "exit_at", "exit_price", "realized_r",
@@ -66,6 +67,10 @@ def save_signal(
     rrce_risk_contract: str = "ATR_FALLBACK",
     rrce_engine_mode: str = "",
     status: str = "OPEN",
+    rsi_4h: float | str = "",
+    open_interest: float | str = "",
+    volume_24h_usdt: float | str = "",
+    spread_pct: float | str = "",
 ):
     _ensure_file()
     row = {
@@ -89,6 +94,8 @@ def save_signal(
         "rrce_choch_confirmed": "true" if rrce_choch_confirmed else "false",
         "rrce_risk_contract": rrce_risk_contract,
         "rrce_engine_mode": rrce_engine_mode,
+        "rsi_4h": rsi_4h, "open_interest": open_interest,
+        "volume_24h_usdt": volume_24h_usdt, "spread_pct": spread_pct,
         "status": status,
         "tp1_hit_at": "", "tp2_hit_at": "", "tp3_hit_at": "",
         "exit_at": "", "exit_price": "", "realized_r": "",
