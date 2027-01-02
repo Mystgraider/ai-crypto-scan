@@ -1,1 +1,26 @@
-{}
+{
+  "TLM/USDT:USDT|SHORT": {
+    "direction": "SHORT",
+    "first_seen": "2027-01-02T07:41:27.422008+00:00",
+    "last_seen": "2027-01-02T07:41:27.422008+00:00",
+    "observations": 1,
+    "pool_level": 0.00074,
+    "range_high": 0.000755,
+    "range_low": 0.000684,
+    "regime": "BEAR_CAUTION",
+    "sweep_extreme": 0.000746,
+    "symbol": "TLM/USDT:USDT"
+  },
+  "USDC/USDT:USDT|SHORT": {
+    "direction": "SHORT",
+    "first_seen": "2027-01-02T07:41:13.005790+00:00",
+    "last_seen": "2027-01-02T07:41:13.005790+00:00",
+    "observations": 1,
+    "pool_level": 1.0004,
+    "range_high": 1.0005,
+    "range_low": 0.9998,
+    "regime": "BEAR_CAUTION",
+    "sweep_extreme": 1.0005,
+    "symbol": "USDC/USDT:USDT"
+  }
+}
